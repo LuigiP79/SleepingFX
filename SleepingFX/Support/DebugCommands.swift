@@ -5,7 +5,8 @@ import Foundation
 /// `defaults write com.sleepingfx.SleepingFX DebugCommands -bool YES` has been set.
 @MainActor
 enum DebugCommands {
-    static let notificationName = Notification.Name("com.sleepingfx.SleepingFX.debug-command")
+    /// Per bundle identifier, so a test copy of the app only obeys commands sent to it.
+    static let notificationName = Notification.Name("\(Bundle.main.bundleIdentifier ?? "com.sleepingfx.SleepingFX").debug-command")
     private static var observer: NSObjectProtocol?
 
     static func installIfEnabled(model: AppModel) {
@@ -43,6 +44,16 @@ enum DebugCommands {
         case "action":
             if let action = HotKeyAction(rawValue: arg) { model.perform(action) } else { Log.warn("debug: acción «\(arg)» desconocida") }
         case "shortcuts": ShortcutsWindowController.show()
+        case "welcome": WelcomeWindowController.show()
+        case "about": AboutPanel.show()
+        case "check-updates": Task { await UpdateChecker.shared.check(manual: false) }
+        case "simulate-clip":
+            // simulate-clip:<input peak>:<output peak>, linear; feeds one stats period to the clip check.
+            let p = arg.split(separator: ":").compactMap { Float($0) }
+            var s = SFXEngineStats()
+            if p.count == 2 { (s.inputPeakL, s.outputPeakL) = (p[0], p[1]) }
+            model.checkClipping(s)
+            Log.info("debug: icono «\(model.menuBarSymbol)» · \(model.clipLine ?? "sin clipping")")
         case "toggle-device":
             if let device = model.outputDevices.first(where: { $0.name == arg || $0.uid == arg }) {
                 model.toggleProcessed(device)
@@ -64,6 +75,15 @@ enum DebugCommands {
                 let title = PluginWindowController.title(name: name, slot: slot)
                 NSApp.windows.filter { $0.title == title }.forEach { $0.performClose(nil) }
             }
+        case "move-slot":
+            // move-slot:<from>:<to>
+            let p = arg.split(separator: ":").compactMap { Int($0) }
+            if p.count == 2 { model.moveSlot(p[0] - 1, to: p[1] - 1) }
+        case "save-preset":
+            do { try model.savePreset(named: arg) } catch { Log.error("debug: \(error.localizedDescription)") }
+        case "load-preset": model.loadPreset(named: arg)
+        case "delete-preset": model.deletePreset(named: arg)
+        case "chain-per-output": model.chainPerOutput = (arg == "on")
         case "save": model.savePluginStates()
         case "reconcile": model.requestReconcile()
         case "status": model.logFullStatus()

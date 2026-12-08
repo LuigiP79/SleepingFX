@@ -16,6 +16,7 @@ enum PluginSelfTest {
 
         appleGainTest()
         chainTest()
+        slotMoveTest()
         // Third-party plugins are tested only on request: --only=<part of the name>.
         guard let filter else {
             print("\n(para probar plugins de terceros: --selftest --plugins --only=<nombre>)")
@@ -155,6 +156,36 @@ enum PluginSelfTest {
             (plugins + [replacement]).forEach { $0.unprepare() }
         } catch {
             T.expect(false, "cadena: \(error.localizedDescription)")
+        }
+    }
+
+    static func slotMoveTest() {
+        print("\n[mover un plugin de ranura (AUNBandEQ +6 y -2 dB)]")
+        do {
+            let a = try makeGainEQ(6), b = try makeGainEQ(-2)
+            guard let engine = SelfTest.makeTestEngine() else { T.expect(false, "engine"); return }
+            _ = engine.setRenderBlock(a.renderBlock, forSlot: 0, maximumFrames: LoadedPlugin.maxFrames)
+            _ = engine.setRenderBlock(b.renderBlock, forSlot: 2, maximumFrames: LoadedPlugin.maxFrames)
+            engine.setBypass(true, forSlot: 2)
+            let s1 = sine(0.1, 1000)
+            func gainDB() -> Float {
+                pump(engine, cycles: 6, frames: 512) { ch, i in ch < 2 ? s1(i) : 0.2 }
+                let out = pump(engine, cycles: 1, frames: 512) { ch, i in ch < 2 ? s1(i) : 0.2 }
+                return 20 * log10f(peak(out, channel: 0) / 0.1)
+            }
+            engine.swapSlots(0, 2, blocks: (a.renderBlock, b.renderBlock), bypass: (false, true),
+                             maximumFrames: LoadedPlugin.maxFrames)
+            T.expect(engine.bypass(forSlot: 0) && !engine.bypass(forSlot: 2), "el bypass viaja con cada plugin")
+            T.expect(abs(gainDB() - 6) < 0.3, String(format: "tras el cambio suena +6 dB (%.2f): ninguno duplicado", gainDB()))
+            engine.setBypass(false, forSlot: 0)
+            T.expect(abs(gainDB() - 4) < 0.3, String(format: "los dos activos: +4 dB (%.2f)", gainDB()))
+            engine.swapSlots(0, 1, blocks: (b.renderBlock, nil), bypass: (false, false), maximumFrames: LoadedPlugin.maxFrames)
+            T.expect(abs(gainDB() - 4) < 0.3, String(format: "a una ranura vacía: sigue +4 dB (%.2f)", gainDB()))
+            T.expect(engine.readStats().renderErrors == 0, "0 errores de render")
+            for slot in 0..<UInt(SFX_PLUGIN_SLOTS) { _ = engine.setRenderBlock(nil, forSlot: slot, maximumFrames: 0) }
+            [a, b].forEach { $0.unprepare() }
+        } catch {
+            T.expect(false, "mover: \(error.localizedDescription)")
         }
     }
 

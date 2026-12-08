@@ -83,7 +83,7 @@ final class LoadedPlugin {
         let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
                                              componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
         guard AudioComponentFindNext(nil, [desc]) != nil else {
-            throw PluginError(message: "El plugin «\(ref.name)» no está instalado")
+            throw PluginError(message: L("The plugin “%@” is not installed", ref.name))
         }
         // Let the menu show "Cargando…" before the (blocking) load.
         await Task.yield()
@@ -94,7 +94,7 @@ final class LoadedPlugin {
                 if let unit {
                     continuation.resume(returning: unit)
                 } else {
-                    continuation.resume(throwing: error ?? PluginError(message: "No se pudo instanciar «\(ref.name)»"))
+                    continuation.resume(throwing: error ?? PluginError(message: L("Could not open “%@”", ref.name)))
                 }
             }
         }
@@ -113,10 +113,10 @@ final class LoadedPlugin {
         if preparedSampleRate == sampleRate, au.renderResourcesAllocated { return }
         unprepare()
         guard au.inputBusses.count > 0, au.outputBusses.count > 0 else {
-            throw PluginError(message: "«\(ref.name)» no es un efecto con entrada y salida")
+            throw PluginError(message: L("“%@” is not an effect with an input and an output", ref.name))
         }
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
-            throw PluginError(message: "Formato estéreo a \(sampleRate) Hz no válido")
+            throw PluginError(message: L("Invalid stereo format at %@ Hz", String(sampleRate)))
         }
         do {
             try au.inputBusses[0].setFormat(format)
@@ -126,13 +126,13 @@ final class LoadedPlugin {
             au.inputBusses[0].isEnabled = true
             au.outputBusses[0].isEnabled = true
         } catch {
-            throw PluginError(message: "«\(ref.name)» no acepta estéreo a \(Int(sampleRate)) Hz (\(error.localizedDescription))")
+            throw PluginError(message: L("“%@” does not accept stereo at %@ Hz (%@)", ref.name, String(Int(sampleRate)), error.localizedDescription))
         }
         au.maximumFramesToRender = Self.maxFrames
         do {
             try au.allocateRenderResources()
         } catch {
-            throw PluginError(message: "«\(ref.name)» no pudo preparar el audio (\(error.localizedDescription))")
+            throw PluginError(message: L("“%@” could not prepare the audio (%@)", ref.name, error.localizedDescription))
         }
         preparedSampleRate = sampleRate
     }
@@ -165,7 +165,7 @@ final class LoadedPlugin {
     func restore(stateData data: Data) throws {
         let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         guard let dict = object as? [String: Any] else {
-            throw PluginError(message: "Estado guardado de «\(ref.name)» con formato inesperado")
+            throw PluginError(message: L("The saved state of “%@” has an unexpected format", ref.name))
         }
         au.fullState = dict
         lastSavedState = data
@@ -202,15 +202,14 @@ enum PluginStateStore {
         (try? Data(contentsOf: url(for: ref, slot: slot))) ?? (try? Data(contentsOf: url(for: ref)))
     }
 
-    /// Writes the plugin's current state if it changed since the last save. Returns true if written.
+    /// Writes the plugin's current state if it changed since the last save (always with
+    /// `force`, e.g. after the plugin moved to another slot). Returns true if written.
     @discardableResult
-    static func save(_ plugin: LoadedPlugin, slot: Int) -> Bool {
+    static func save(_ plugin: LoadedPlugin, slot: Int, force: Bool = false) -> Bool {
         guard let data = plugin.stateData() else { return false }
-        if let last = plugin.lastSavedState, sameContent(last, data) { return false }
+        if !force, let last = plugin.lastSavedState, sameContent(last, data) { return false }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url(for: plugin.ref, slot: slot), options: .atomic)
-            try data.write(to: url(for: plugin.ref), options: .atomic)
+            try write(data, for: plugin.ref, slot: slot)
             plugin.lastSavedState = data
             Log.info("Estado de «\(plugin.ref.name)» (ranura \(slot + 1)) guardado (\(data.count) bytes)")
             return true
@@ -218,5 +217,12 @@ enum PluginStateStore {
             Log.error("No se pudo guardar el estado de «\(plugin.ref.name)»: \(error.localizedDescription)")
             return false
         }
+    }
+
+    /// Stores `data` as the state of `ref` in `slot` (and as its most recent state).
+    static func write(_ data: Data, for ref: PluginRef, slot: Int) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: url(for: ref, slot: slot), options: .atomic)
+        try data.write(to: url(for: ref), options: .atomic)
     }
 }

@@ -28,16 +28,16 @@ enum LoginItem {
             case "off": try set(false)
             case "status": break
             default:
-                print("uso: --login-item=on|off|status")
+                print(L("usage: --login-item=on|off|status"))
                 exit(2)
             }
         } catch {
-            print("error: \(error.localizedDescription)")
+            print(L("error: %@", error.localizedDescription))
             exit(1)
         }
-        let names: [SMAppService.Status: String] = [.enabled: "activado", .notRegistered: "no registrado",
-                                                    .requiresApproval: "pendiente de aprobar", .notFound: "no encontrado"]
-        print("abrir al iniciar sesión: \(names[status] ?? "desconocido")")
+        let names: [SMAppService.Status: String] = [.enabled: L("enabled"), .notRegistered: L("not registered"),
+                                                    .requiresApproval: L("requires approval"), .notFound: L("not found")]
+        print(L("open at login: %@", names[status] ?? L("unknown")))
         exit(0)
     }
 }

@@ -23,7 +23,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Published state
 
-    @Published private(set) var state: EngineState = .idle("Arrancando…")
+    @Published private(set) var state: EngineState = .idle(L("Starting…"))
     @Published private(set) var defaultOutput: AudioDevice?
     @Published private(set) var sessionInfo: String?
     @Published private(set) var permission: CapturePermission = CapturePermission.current
@@ -42,6 +42,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var pluginGroups: [PluginGroup] = []
     @Published private(set) var slots: [SlotState] = zip(Settings.shared.selectedPlugins, Settings.shared.slotBypass)
         .map { SlotState(ref: $0, bypassed: $1) }
+    @Published private(set) var presetNames: [String] = ChainStore.presets.names()
     @Published private(set) var pluginLatencyMs: Double = 0
     @Published private(set) var totalLatencyMs: Double?
 
@@ -64,8 +65,55 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Each processed output keeps its own chain; switching outputs swaps the chain.
+    @Published var chainPerOutput: Bool = Settings.shared.chainPerOutput {
+        didSet {
+            guard chainPerOutput != oldValue else { return }
+            Settings.shared.chainPerOutput = chainPerOutput
+            // The chain loaded now belongs to the current output, if it is processed.
+            chainOwner = chainPerOutput ? defaultOutput.flatMap { device in processedDevices.first { $0.matches(device) } } : nil
+            Log.info("Una cadena por salida: \(chainPerOutput ? "sí" : "no")")
+        }
+    }
+
+    /// The output whose chain is loaded now (with `chainPerOutput`).
+    private var chainOwner: DeviceRef? = Settings.shared.chainOwner {
+        didSet { Settings.shared.chainOwner = chainOwner }
+    }
+
     @Published private(set) var outputDevices: [AudioDevice] = []
     @Published private(set) var processedDevices: [DeviceRef] = []
+
+    /// The output went over full scale. Nothing is done to the sound: the user only gets told.
+    struct ClipEvent: Equatable {
+        let date: Date
+        /// Highest output sample, linear (above 1).
+        let peak: Float
+        /// The captured sound was already over full scale before the plugins.
+        let inSource: Bool
+
+        var peakDB: Double { 20 * log10(Double(peak)) }
+    }
+
+    /// Latest moment the output went over 0 dBFS, for the menu.
+    @Published private(set) var lastClip: ClipEvent?
+    /// Over 0 dBFS within the last few seconds: the menu bar icon shows it.
+    @Published private(set) var clippingNow = false
+
+    @Published var clipWarning: Bool = Settings.shared.clipWarning {
+        didSet {
+            guard clipWarning != oldValue else { return }
+            Settings.shared.clipWarning = clipWarning
+            Log.info("Aviso de clipping en el icono: \(clipWarning ? "sí" : "no")")
+        }
+    }
+
+    /// Samples above ±1.0 are cut when the driver converts to the converter's integer format.
+    /// Exactly 1.0 (a track normalized to 0 dBFS) is not reported.
+    nonisolated static func clipEvent(inputPeak: Float, outputPeak: Float, at date: Date) -> ClipEvent? {
+        guard outputPeak > 1, outputPeak.isFinite else { return nil }
+        return ClipEvent(date: date, peak: outputPeak, inSource: inputPeak > 1)
+    }
 
     @Published var bufferFrames: UInt32 = Settings.shared.bufferFrames {
         didSet {
@@ -128,6 +176,9 @@ final class AppModel: ObservableObject {
     private var lastCycles: UInt64 = 0
     private var stalledChecks = 0
     private var lastMismatches: UInt64 = 0
+    /// Stats periods (2 s each) the clipping icon stays up after the last clip.
+    private var clipHold = 0
+    private var lastClipLog: Date?
 
     private init() {}
 
@@ -159,7 +210,7 @@ final class AppModel: ObservableObject {
         for (slot, saved) in Settings.shared.selectedPlugins.enumerated() {
             guard let saved else { continue }
             if unclean >= 2 {
-                slots[slot].status = "No se cargó: SleepingFX se cerró inesperadamente \(unclean) veces. Usa «Reescanear y recargar plugins» o elígelo de nuevo."
+                slots[slot].status = L("Not loaded: SleepingFX quit unexpectedly %@ times. Use “Rescan and Reload Plugins” or choose it again.", String(unclean))
                 Log.warn("Plugin «\(saved.name)» (ranura \(slot + 1)) no cargado tras \(unclean) cierres inesperados")
             } else {
                 enqueue { [weak self] in await self?.loadPlugin(saved, slot: slot) }
@@ -167,6 +218,36 @@ final class AppModel: ObservableObject {
         }
         launchAtLogin = LoginItem.isEnabled
         requestReconcile()
+        showWelcomeOnFirstLaunch()
+    }
+
+    /// Once: on a first launch, or after an update from a version without it if nothing is set up yet.
+    private func showWelcomeOnFirstLaunch() {
+        guard !Settings.shared.welcomeShown else { return }
+        Settings.shared.welcomeShown = true
+        let configured = !processedDevices.isEmpty && slots.contains { $0.ref != nil }
+        guard !configured else { return }
+        Log.info("Primer arranque: ventana de bienvenida")
+        DispatchQueue.main.async { WelcomeWindowController.show() }
+    }
+
+    /// Generic outputs and a plugin for the screenshots in the documentation (self-test only:
+    /// the app is not started, so nothing is saved or processed).
+    func useScreenshotFixture(spanish: Bool) {
+        func device(_ id: AudioObjectID, _ name: String) -> AudioDevice {
+            AudioDevice(id: id, uid: "fixture-\(id)", name: name, modelUID: nil, transportType: 0, outputChannels: 2)
+        }
+        outputDevices = [
+            device(9001, spanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers"),
+            device(9002, spanish ? "Interfaz de audio USB" : "USB Audio Interface"),
+            device(9003, spanish ? "Auriculares" : "Headphones"),
+        ]
+        defaultOutput = outputDevices[1]
+        processedDevices = [DeviceRef(outputDevices[1])]
+        permission = .authorized
+        slots[0] = SlotState(ref: PluginRef(type: kAudioUnitType_Effect, subtype: kAudioUnitSubType_NBandEQ,
+                                            manufacturer: kAudioUnitManufacturer_Apple, name: "AUNBandEQ"),
+                             loaded: true)
     }
 
     /// Called on quit: save the plugin state and tear the tap down so the system's audio is
@@ -378,11 +459,11 @@ final class AppModel: ObservableObject {
 
     private func idleState() -> EngineState {
         if !enabled { return .disabled }
-        if suspended { return .idle("En reposo") }
-        guard let device = defaultOutput else { return .idle("Sin salida de audio") }
-        if processedDevices.isEmpty { return .idle("Elige una salida en «Dispositivos procesados»") }
-        if !isProcessed(device) { return .idle("Sin procesar: \(device.name)") }
-        return .idle("\(device.name) no está disponible")
+        if suspended { return .idle(L("Paused while the Mac sleeps")) }
+        guard let device = defaultOutput else { return .idle(L("No audio output")) }
+        if processedDevices.isEmpty { return .idle(L("Choose an output in “Processed Devices”")) }
+        if !isProcessed(device) { return .idle(L("Not processing: %@", device.name)) }
+        return .idle(L("%@ is not available", device.name))
     }
 
     private func reconcile() async {
@@ -403,6 +484,7 @@ final class AppModel: ObservableObject {
         retryItem = nil
 
         await stopSession()
+        if desired != nil { await switchChainForCurrentOutput() }
 
         guard let desired else {
             lastFailedConfig = nil
@@ -432,12 +514,12 @@ final class AppModel: ObservableObject {
         if Settings.shared.debugDryRun {
             // Test mode: everything except creating the tap/aggregate.
             if UserDefaults.standard.bool(forKey: "DebugFailStart") {
-                startFailed(config, message: "fallo simulado")
+                startFailed(config, message: L("Simulated failure"))
                 return
             }
             session = CaptureSession(config: config)
             state = .processing
-            sessionInfo = "SIMULADO · \(Self.formatRate(config.sampleRate))"
+            sessionInfo = L("SIMULATED · %@", Self.formatRate(config.sampleRate))
             Log.info("SIMULADO: procesaría \(config.deviceName) a \(config.sampleRate) Hz, layout \(config.outputLayout), " +
                      "estéreo \(config.stereoPair), cadena \(chainDescription(chain))")
             return
@@ -453,7 +535,7 @@ final class AppModel: ObservableObject {
             lastCycles = 0
             stalledChecks = 0
             lastMismatches = 0
-            sessionInfo = "\(Self.formatRate(config.sampleRate)) · buffer \(newSession.actualBufferFrames)"
+            sessionInfo = L("%@ · buffer %@", Self.formatRate(config.sampleRate), String(newSession.actualBufferFrames))
             updateLatency()
             Log.info("Procesando \(config.deviceName) a \(config.sampleRate) Hz, cadena \(chainDescription(chain))")
         } catch {
@@ -476,7 +558,7 @@ final class AppModel: ObservableObject {
             return
         }
         let delay = pow(2, Double(startFailures - 1))
-        state = .error("\(message) — reintentando en \(Int(delay)) s")
+        state = .error(L("%@ — retrying in %@ s", message, String(Int(delay))))
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.forceRebuild = true
@@ -504,7 +586,7 @@ final class AppModel: ObservableObject {
             Log.error("Watchdog: \(reason); demasiados reinicios, se detiene")
             enqueue { [weak self] in
                 await self?.stopSession()
-                self?.state = .error("El dispositivo dejó de responder")
+                self?.state = .error(L("The device stopped responding"))
             }
             return
         }
@@ -604,7 +686,7 @@ final class AppModel: ObservableObject {
         do {
             new = try await LoadedPlugin.instantiate(ref)
         } catch {
-            let message = "No se pudo cargar «\(ref.name)»: \(error.localizedDescription)"
+            let message = L("Could not load “%@”: %@", ref.name, error.localizedDescription)
             slots[slot].status = message
             Log.error(message)
             return
@@ -671,6 +753,136 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Moves the plugin in `from` to `to`; a plugin already in `to` goes to `from`. Each keeps
+    /// its settings, bypass and window.
+    func moveSlot(_ from: Int, to: Int) {
+        guard from != to, (0..<Self.slotCount).contains(from), (0..<Self.slotCount).contains(to) else { return }
+        enqueue { [weak self] in self?.swapSlots(from, to) }
+    }
+
+    private func swapSlots(_ a: Int, _ b: Int) {
+        // States of plugins that are selected but not loaded only exist on disk: carry them over.
+        func diskState(_ slot: Int) -> Data? {
+            guard plugins[slot] == nil, let ref = slots[slot].ref else { return nil }
+            return try? Data(contentsOf: PluginStateStore.url(for: ref, slot: slot))
+        }
+        let (diskA, diskB) = (diskState(a), diskState(b))
+        let windowA = isPluginWindowVisible(slot: a), windowB = isPluginWindowVisible(slot: b)
+        for slot in [a, b] {
+            pluginWindows[slot]?.tearDown()
+            pluginWindows[slot] = nil
+        }
+        session?.engine?.swapSlots(a, b, blocks: (plugins[a]?.renderBlock, plugins[b]?.renderBlock),
+                                   bypass: (slots[a].bypassed, slots[b].bypassed), maximumFrames: LoadedPlugin.maxFrames)
+        plugins.swapAt(a, b)
+        slots.swapAt(a, b)
+        persistSelection()
+        Settings.shared.slotBypass = slots.map(\.bypassed)
+        for (slot, disk) in [(a, diskB), (b, diskA)] {
+            if let plugin = plugins[slot] {
+                PluginStateStore.save(plugin, slot: slot, force: true)
+            } else if let disk, let ref = slots[slot].ref {
+                try? PluginStateStore.write(disk, for: ref, slot: slot)
+            }
+        }
+        if windowA { openPluginWindow(slot: b) }
+        if windowB { openPluginWindow(slot: a) }
+        updateLatency()
+        Log.info("Ranuras \(a + 1) y \(b + 1) intercambiadas: \(slots.map { $0.ref?.name ?? "-" })")
+    }
+
+    // MARK: Presets
+
+    /// The chain as it is now, with each plugin's current state.
+    func currentChain() -> ChainSnapshot {
+        ChainSnapshot(slots: (0..<Self.slotCount).map { slot in
+            let ref = slots[slot].ref
+            let state = plugins[slot]?.stateData() ?? ref.flatMap { PluginStateStore.load($0, slot: slot) }
+            return ChainSnapshot.Slot(plugin: ref, bypassed: slots[slot].bypassed, state: state)
+        })
+    }
+
+    func savePreset(named name: String) throws {
+        try ChainStore.presets.save(currentChain(), as: name)
+        presetNames = ChainStore.presets.names()
+        Log.info("Preset «\(name)» guardado")
+    }
+
+    func loadPreset(named name: String) {
+        guard let snapshot = ChainStore.presets.load(name) else {
+            Log.error("No se pudo leer el preset «\(name)»")
+            return
+        }
+        Log.info("Cargando el preset «\(name)»")
+        enqueue { [weak self] in await self?.applyChain(snapshot) }
+    }
+
+    func deletePreset(named name: String) {
+        do {
+            try ChainStore.presets.delete(name)
+            Log.info("Preset «\(name)» a la Papelera")
+        } catch {
+            Log.error("No se pudo borrar el preset «\(name)»: \(error.localizedDescription)")
+        }
+        presetNames = ChainStore.presets.names()
+    }
+
+    /// Puts `snapshot` in the chain. A slot that already has the same plugin only gets its
+    /// state; the others load their plugin with the snapshot's state.
+    private func applyChain(_ snapshot: ChainSnapshot) async {
+        for slot in 0..<Self.slotCount {
+            let target = slot < snapshot.slots.count ? snapshot.slots[slot] : ChainSnapshot.Slot()
+            if let ref = target.plugin {
+                if let plugin = plugins[slot], plugin.ref == ref {
+                    if let data = target.state {
+                        do {
+                            try plugin.restore(stateData: data)
+                            PluginStateStore.save(plugin, slot: slot, force: true)
+                        } catch {
+                            Log.warn("Estado de «\(ref.name)» no aplicado: \(error.localizedDescription)")
+                        }
+                    }
+                } else {
+                    if let data = target.state { try? PluginStateStore.write(data, for: ref, slot: slot) }
+                    await loadPlugin(ref, slot: slot)
+                    if plugins[slot]?.ref != ref {
+                        // Not installed or failed: leave the slot showing that plugin and why.
+                        let status = slots[slot].status
+                        await unloadPlugin(slot: slot)
+                        slots[slot].ref = ref
+                        slots[slot].status = status
+                    }
+                }
+            } else if slots[slot].ref != nil {
+                await unloadPlugin(slot: slot)
+                slots[slot].ref = nil
+                slots[slot].status = nil
+            }
+            setSlotBypass(slot, target.bypassed)
+        }
+        persistSelection()
+    }
+
+    /// With a chain per output: keeps the chain of the output we leave and loads the one of
+    /// the output we arrive at (an output without one keeps the current chain).
+    private func switchChainForCurrentOutput() async {
+        guard chainPerOutput, let device = defaultOutput,
+              let arriving = processedDevices.first(where: { $0.matches(device) }) else { return }
+        if let owner = chainOwner, owner.storageKey == arriving.storageKey { return }
+        if let owner = chainOwner {
+            do {
+                try ChainStore.outputs.save(currentChain(), as: owner.storageKey)
+            } catch {
+                Log.error("No se pudo guardar la cadena de «\(owner.name)»: \(error.localizedDescription)")
+            }
+        }
+        if let stored = ChainStore.outputs.load(arriving.storageKey) {
+            Log.info("Cadena de «\(arriving.name)»")
+            await applyChain(stored)
+        }
+        chainOwner = arriving
+    }
+
     func setSlotBypass(_ slot: Int, _ bypassed: Bool) {
         guard (0..<Self.slotCount).contains(slot), slots[slot].bypassed != bypassed else { return }
         slots[slot].bypassed = bypassed
@@ -716,28 +928,28 @@ final class AppModel: ObservableObject {
         switch action {
         case .toggleProcessing:
             enabled.toggle()
-            HUD.show(enabled ? "Procesamiento activado" : "Procesamiento desactivado")
+            HUD.show(enabled ? L("Processing on") : L("Processing off"))
         case .bypassChain:
             bypass.toggle()
-            HUD.show(bypass ? "Bypass de toda la cadena: activado" : "Bypass de toda la cadena: desactivado")
+            HUD.show(bypass ? L("Entire chain bypassed") : L("Entire chain active"))
         case .bypassSlot1, .bypassSlot2, .bypassSlot3:
             guard let slot = action.slot else { return }
             guard let ref = slots[slot].ref else {
-                HUD.show("La ranura \(slot + 1) está vacía")
+                HUD.show(L("Slot %@ is empty", String(slot + 1)))
                 return
             }
             setSlotBypass(slot, !slots[slot].bypassed)
-            HUD.show("\(ref.name): \(slots[slot].bypassed ? "en bypass" : "activo")")
+            HUD.show(slots[slot].bypassed ? L("%@: bypassed", ref.name) : L("%@: active", ref.name))
         case .windowSlot1, .windowSlot2, .windowSlot3:
             guard let slot = action.slot else { return }
             guard plugins[slot] != nil else {
-                HUD.show("La ranura \(slot + 1) está vacía")
+                HUD.show(L("Slot %@ is empty", String(slot + 1)))
                 return
             }
             togglePluginWindow(slot: slot)
         case .rescanPlugins:
             rescanPlugins()
-            HUD.show("Reescaneando y recargando plugins…")
+            HUD.show(L("Rescanning and reloading plugins…"))
         }
     }
 
@@ -779,19 +991,43 @@ final class AppModel: ObservableObject {
             return false
         case .unknown:
             state = .waitingForPermission
-            guard !permissionRequestInFlight else { return false }
-            permissionRequestInFlight = true
-            Log.info("Solicitando permiso de captura de audio")
-            CapturePermission.request { [weak self] granted in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.permissionRequestInFlight = false
-                    self.permission = CapturePermission.current
-                    Log.info("Permiso de captura: \(granted ? "concedido" : "denegado")")
-                    if granted { self.requestReconcile() }
-                }
-            }
+            askForCapturePermission()
             return false
+        }
+    }
+
+    /// Shows the system prompt; the answer triggers a new reconcile.
+    private func askForCapturePermission() {
+        guard !permissionRequestInFlight else { return }
+        permissionRequestInFlight = true
+        Log.info("Solicitando permiso de captura de audio")
+        CapturePermission.request { [weak self] granted in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.permissionRequestInFlight = false
+                self.permission = CapturePermission.current
+                Log.info("Permiso de captura: \(granted ? "concedido" : "denegado")")
+                if granted { self.requestReconcile() }
+            }
+        }
+    }
+
+    /// From the welcome window: asks right away, even before an output is chosen.
+    func requestCapturePermission() {
+        refreshCapturePermission()
+        switch permission {
+        case .authorized: return
+        case .denied: NSWorkspace.shared.open(CapturePermission.settingsURL)
+        case .unknown: askForCapturePermission()
+        }
+    }
+
+    func refreshCapturePermission() {
+        guard !Settings.shared.debugDryRun else { return }
+        let current = CapturePermission.current
+        if current != permission {
+            permission = current
+            if current == .authorized { requestReconcile() }
         }
     }
 
@@ -833,10 +1069,40 @@ final class AppModel: ObservableObject {
         guard let engine = session?.engine else { return }
         let s = engine.readStats()
         watchdog(s)
+        checkClipping(s)
         func db(_ x: Float) -> String { x > 0 ? String(format: "%.1f", 20 * log10(x)) : "-inf" }
         Log.debug("stats: ciclos \(s.cycles) frames \(s.lastFrameCount) in \(db(s.inputPeakL))/\(db(s.inputPeakR)) dB " +
                   "out \(db(s.outputPeakL))/\(db(s.outputPeakR)) dB errores \(s.renderErrors) " +
                   "(último \(s.lastRenderError)) desajustes \(s.layoutMismatches)")
+    }
+
+    func checkClipping(_ s: SFXEngineStats) {
+        let now = Date()
+        if let clip = Self.clipEvent(inputPeak: max(s.inputPeakL, s.inputPeakR),
+                                     outputPeak: max(s.outputPeakL, s.outputPeakR), at: now) {
+            lastClip = clip
+            clipHold = 2
+            if lastClipLog.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
+                lastClipLog = now
+                Log.warn(String(format: "Por encima de 0 dBFS: salida %+.1f dB, entrada %+.1f dB (%@)",
+                                clip.peakDB, 20 * log10(Double(max(s.inputPeakL, s.inputPeakR, 1e-9))),
+                                clip.inSource ? "ya venía así" : "lo suben los plugins"))
+            }
+        } else if clipHold > 0 {
+            clipHold -= 1
+        }
+        let holding = clipHold > 0
+        if clippingNow != holding { clippingNow = holding }
+    }
+
+    /// The menu line about the last time the output went over 0 dBFS.
+    var clipLine: String? {
+        guard let clip = lastClip else { return nil }
+        let time = DateFormatter.localizedString(from: clip.date, dateStyle: .none, timeStyle: .medium)
+        let peak = String(format: "%+.1f", clip.peakDB)
+        return clip.inSource
+            ? L("Over 0 dBFS at %@ (peak %@ dB), already in the original sound", time, peak)
+            : L("Over 0 dBFS at %@ (peak %@ dB), raised by the plugins", time, peak)
     }
 
     func logFullStatus() {
@@ -862,26 +1128,30 @@ final class AppModel: ObservableObject {
 
     var statusLine: String {
         switch state {
-        case .disabled: return "Desactivado"
+        case .disabled: return L("Disabled")
         case .idle(let why): return why
-        case .waitingForPermission: return "Falta el permiso de captura de audio"
-        case .starting: return "Arrancando en \(defaultOutput?.name ?? "")…"
-        case .processing: return "Procesando: \(session?.config.deviceName ?? "")"
-        case .error(let message): return "Error: \(message)"
+        case .waitingForPermission: return L("Audio capture permission is missing")
+        case .starting: return L("Starting on %@…", defaultOutput?.name ?? "")
+        case .processing: return L("Processing: %@", session?.config.deviceName ?? "")
+        case .error(let message): return L("Error: %@", message)
         }
     }
 
     var latencyLine: String {
         let plugins = String(format: "%.1f", pluginLatencyMs)
         if let total = totalLatencyMs {
-            return "Latencia: plugins \(plugins) ms · total ≈ \(String(format: "%.0f", total)) ms"
+            return L("Latency: plugins %@ ms · total ≈ %@ ms", plugins, String(format: "%.0f", total))
         }
-        return "Latencia de los plugins: \(plugins) ms"
+        return L("Plugin latency: %@ ms", plugins)
     }
+
+    nonisolated static let clipSymbol = "waveform.badge.exclamationmark"
 
     var menuBarSymbol: String {
         switch state {
-        case .processing: return hasActivePlugin ? "waveform.circle.fill" : "waveform.circle"
+        case .processing:
+            if clipWarning && clippingNow { return Self.clipSymbol }
+            return hasActivePlugin ? "waveform.circle.fill" : "waveform.circle"
         case .error, .waitingForPermission: return "exclamationmark.triangle"
         default: return "waveform"
         }
@@ -890,7 +1160,7 @@ final class AppModel: ObservableObject {
 
 /// Thrown by `onEngineQueue` when Core Audio does not answer in time.
 struct EngineQueueTimeout: LocalizedError {
-    var errorDescription: String? { "Core Audio no responde" }
+    var errorDescription: String? { L("Core Audio is not responding") }
 }
 
 /// Lets exactly one of two racing parties resume a continuation.

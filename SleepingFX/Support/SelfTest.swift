@@ -19,11 +19,14 @@ enum SelfTest {
         enginePassthroughTests()
         miscTests()
         shortcutTests()
+        localizationTests()
+        presetStoreTests()
+        updateCheckerTests()
         if arguments.contains("--plugins") {
             pluginTests(filter: arguments.first { $0.hasPrefix("--only=") }.map { String($0.dropFirst(7)) })
         }
         if let dir = arguments.first(where: { $0.hasPrefix("--snapshot-ui=") })?.dropFirst(14) {
-            MainActor.assumeIsolated { snapshotShortcutsWindow(to: String(dir)) }
+            MainActor.assumeIsolated { snapshotWindows(to: String(dir)) }
         }
         print("\n\(passes) OK, \(failures) FALLOS")
         exit(failures == 0 ? 0 : 1)
@@ -178,13 +181,29 @@ enum SelfTest {
         let bigOut = TestBuffers(layout: [6], frames: big)
         engine.processOfflineInput(bigIn.list.unsafePointer, output: bigOut.list.unsafeMutablePointer)
         expect(bigOut.get(buffer: 0, channel: 0, frame: big - 1) == 0.5, "ciclo mayor que la capacidad → passthrough seco")
+
+        print("\n[aviso de clipping]")
+        _ = engine.readStats()
+        let hot = TestBuffers(layout: [12, 6], frames: frames, nullBuffers: [0])
+        hot.set(buffer: 1, channel: 0) { i in i == 100 ? -1.4 : 0.2 }
+        hot.set(buffer: 1, channel: 1) { _ in 0.3 }
+        let hotOut = TestBuffers(layout: [6], frames: frames)
+        engine.processOfflineInput(hot.list.unsafePointer, output: hotOut.list.unsafeMutablePointer)
+        let st = engine.readStats()
+        let clip = AppModel.clipEvent(inputPeak: max(st.inputPeakL, st.inputPeakR), outputPeak: max(st.outputPeakL, st.outputPeakR), at: Date())
+        expect(st.outputPeakL == 1.4 && clip?.inSource == true && abs((clip?.peakDB ?? 0) - 2.92) < 0.01,
+               "un solo pico de -1,4 en la salida del motor → aviso de \(String(format: "%+.2f", clip?.peakDB ?? 0)) dB, ya en el origen")
+        expect(engine.readStats().outputPeakL == 0, "los picos se ponen a cero en cada lectura")
+        expect(AppModel.clipEvent(inputPeak: 0.5, outputPeak: 1.0, at: Date()) == nil, "exactamente 0 dBFS no es clipping")
+        expect(AppModel.clipEvent(inputPeak: 0.9, outputPeak: 1.2, at: Date())?.inSource == false, "entrada bajo 0 dBFS y salida encima → lo suben los plugins")
+        expect(AppModel.clipEvent(inputPeak: 2, outputPeak: .infinity, at: Date()) == nil, "un valor no finito no cuenta")
     }
 
     // MARK: Misc
 
     private static func miscTests() {
         print("\n[varios]")
-        for name in ["waveform", "waveform.circle", "waveform.circle.fill", "exclamationmark.triangle"] {
+        for name in ["waveform", "waveform.circle", "waveform.circle.fill", "exclamationmark.triangle", AppModel.clipSymbol] {
             expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "símbolo «\(name)» existe")
         }
         let usb = AudioDevice(id: 1, uid: "AppleUSBAudioEngine:Maker:USB Interface:110000:1,2", name: "USB Interface",
@@ -216,7 +235,7 @@ enum SelfTest {
         expect(PluginStateStore.url(for: pref, slot: 1).lastPathComponent == "slot2-aumf-Demo-Acme.plist"
                && PluginStateStore.url(for: pref).lastPathComponent == "aumf-Demo-Acme.plist",
                "archivos de estado: por ranura y el último usado")
-        expect(PluginWindowController.title(name: "Demo EQ", slot: 2) == "Demo EQ (ranura 3)", "título de ventana por ranura")
+        expect(PluginWindowController.title(name: "Demo EQ", slot: 2) == L("%@ (slot %@)", "Demo EQ", "3"), "título de ventana por ranura")
 
         let ctrlOptB = KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.control, .option])
         expect(ctrlOptB.display == "⌃⌥B" && ctrlOptB.problem == nil, "⌃⌥B se muestra «\(ctrlOptB.display)» y es válido")
@@ -248,11 +267,85 @@ enum SelfTest {
         if let ref { UnregisterEventHotKey(ref) }
     }
 
-    /// Renders the shortcuts window off screen to a PNG, with a few sample shortcuts (set and
-    /// removed again in this app's own settings; meant for the test copy of the app).
+    // MARK: Presets
+
+    private static func presetStoreTests() {
+        print("\n[presets de cadena (carpeta temporal)]")
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("sleepingfx-presets-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        let store = ChainStore(directory: dir)
+        expect(store.names().isEmpty, "carpeta sin crear → sin presets")
+        let eq = PluginRef(type: kAudioUnitType_Effect, subtype: kAudioUnitSubType_NBandEQ,
+                           manufacturer: kAudioUnitManufacturer_Apple, name: "AUNBandEQ")
+        let snapshot = ChainSnapshot(slots: [
+            .init(plugin: eq, bypassed: false, state: Data([1, 2, 3])),
+            .init(),
+            .init(plugin: eq, bypassed: true, state: nil),
+        ])
+        let odd = "Música / Cine: 2"
+        do {
+            try store.save(snapshot, as: odd)
+            for name in ["b", "a10", "a2"] { try store.save(ChainSnapshot(slots: []), as: name) }
+        } catch { expect(false, "guardar: \(error)") }
+        expect(ChainStore.cleanName(odd) == "Música ∕ Cine∶ 2" && store.contains(odd), "nombre con / y : → «\(ChainStore.cleanName(odd))»")
+        expect(store.load(odd) == snapshot, "se recupera igual (plugins, bypass y estado)")
+        expect(store.names() == ["a2", "a10", "b", "Música ∕ Cine∶ 2"], "orden como el Finder: \(store.names())")
+        expect(ChainStore.cleanName("  ..oculto ") == "oculto", "sin puntos iniciales ni espacios")
+        let usb = DeviceRef(uid: "AppleUSBAudioEngine:Maker:USB Interface:110000:1,2", name: "USB Interface", modelUID: "USBIF:1234:0001")
+        let otherPort = DeviceRef(uid: "AppleUSBAudioEngine:Maker:USB Interface:220000:1,2", name: "USB Interface", modelUID: "USBIF:1234:0001")
+        let speakers = DeviceRef(uid: "BuiltInSpeakerDevice", name: "Altavoces", modelUID: nil)
+        expect(usb.storageKey == otherPort.storageKey && usb.storageKey != speakers.storageKey,
+               "cadena por salida: la misma interfaz en otro puerto comparte cadena («\(usb.storageKey)»)")
+    }
+
+    // MARK: Updates
+
+    private static func updateCheckerTests() {
+        print("\n[aviso de nuevas versiones]")
+        let cases: [(String, String, Bool)] = [
+            ("1.1.0", "1.0.0", true), ("1.0.0", "1.0.0", false), ("1.0", "1.0.0", false),
+            ("1.10.0", "1.9.2", true), ("1.0.1", "1.1", false), ("2", "1.99.99", true), ("1.2.0-beta", "1.1.9", true),
+        ]
+        for (a, b, newer) in cases {
+            expect(UpdateChecker.isNewer(a, than: b) == newer, "\(a) \(newer ? ">" : "≯") \(b)")
+        }
+        let json = #"{"tag_name": "v1.2.0", "html_url": "https://github.com/LuigiP79/SleepingFX/releases/tag/v1.2.0", "name": "x", "assets": []}"#
+        let release = try? UpdateChecker.parse(Data(json.utf8))
+        expect(release?.version == "1.2.0" && release?.url.lastPathComponent == "v1.2.0",
+               "lee la versión y la página de la respuesta de GitHub: \(release.map { "\($0.version) \($0.url)" } ?? "nada")")
+        expect((try? UpdateChecker.parse(Data(#"{"message": "Not Found"}"#.utf8))) == nil, "respuesta sin versión → error")
+    }
+
+    // MARK: Languages
+
+    private static func localizationTests() {
+        print("\n[idiomas]")
+        let bundle = Bundle.main
+        let languages = Set(bundle.localizations).subtracting(["Base"]).sorted()
+        expect(languages == ["en", "es"], "idiomas incluidos: \(languages)")
+        expect(bundle.developmentLocalization == "en", "idioma base (y de reserva): \(bundle.developmentLocalization ?? "-")")
+        let current = bundle.preferredLocalizations.first ?? "-"
+        print("  idioma de esta ejecución: \(current)")
+        if let path = bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "es"),
+           let table = NSDictionary(contentsOfFile: path) as? [String: String] {
+            expect(table["Quit SleepingFX"] == "Salir de SleepingFX", "tabla en español con \(table.count) textos")
+            func marks(_ s: String) -> Int { s.components(separatedBy: "%@").count - 1 }
+            let bad = table.filter { marks($0.key) != marks($0.value) }.map(\.key)
+            expect(bad.isEmpty, "cada traducción conserva sus %@ \(bad)")
+        } else {
+            expect(false, "falta es.lproj/Localizable.strings")
+        }
+        let sample = L("Slot %@ is empty", "2")
+        expect(sample == (current == "es" ? "La ranura 2 está vacía" : "Slot 2 is empty"), "texto con formato: «\(sample)»")
+    }
+
+    /// Renders the shortcuts and welcome windows off screen to PNGs, with sample shortcuts (set
+    /// and removed again in this app's own settings; meant for the test copy of the app) and
+    /// generic outputs.
     @MainActor
-    private static func snapshotShortcutsWindow(to dir: String) {
-        print("\n[captura de la ventana de atajos]")
+    private static func snapshotWindows(to dir: String) {
+        print("\n[capturas de las ventanas]")
         guard Log.dataFolderName != "SleepingFX" else {
             // It writes and clears shortcuts: never on the real app's settings.
             expect(false, "--snapshot-ui solo se ejecuta en una copia de prueba (otro CFBundleIdentifier)")
@@ -263,22 +356,31 @@ enum SelfTest {
         center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_E), flags: [.control, .option]), for: .toggleProcessing)
         center.set(KeyCombo(keyCode: UInt16(kVK_F13), flags: []), for: .bypassChain)
         center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control, .option]), for: .bypassSlot1)
-        let recorder = ShortcutRecorder()
-        let hosting = NSHostingView(rootView: ShortcutsView(center: center, recorder: recorder))
+        snapshot(ShortcutsView(center: center, recorder: ShortcutRecorder()), to: dir, as: "shortcuts.png")
+        for action in HotKeyAction.allCases { center.set(nil, for: action) }
+        expect(center.mapping.isEmpty, "atajos de prueba retirados")
+
+        let model = AppModel.shared
+        model.useScreenshotFixture(spanish: Bundle.main.preferredLocalizations.first == "es")
+        snapshot(WelcomeView(model: model, updates: .shared, done: {}), to: dir, as: "welcome.png")
+        snapshot(WelcomeView(model: model, updates: .shared, stepsHeight: 300, done: {}), to: dir, as: "welcome-short.png")
+    }
+
+    @MainActor
+    private static func snapshot(_ view: some View, to dir: String, as name: String) {
+        let hosting = NSHostingView(rootView: view.environment(\.controlActiveState, .key))
         let size = hosting.fittingSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)   // same look in the docs whatever the system theme
         window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        let url = URL(fileURLWithPath: dir).appendingPathComponent("atajos.png")
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(name)
         if let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
             hosting.cacheDisplay(in: hosting.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
-        expect(FileManager.default.fileExists(atPath: url.path), "ventana de atajos \(Int(size.width))×\(Int(size.height)) → \(url.path)")
-        for action in HotKeyAction.allCases { center.set(nil, for: action) }
-        expect(center.mapping.isEmpty, "atajos de prueba retirados")
+        expect(FileManager.default.fileExists(atPath: url.path), "\(name) \(Int(size.width))×\(Int(size.height)) → \(url.path)")
     }
 
     // MARK: Plugins

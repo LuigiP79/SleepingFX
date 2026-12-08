@@ -30,7 +30,10 @@ struct SleepingFXApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { AppModel.shared.start() }
+        MainActor.assumeIsolated {
+            AppModel.shared.start()
+            UpdateChecker.shared.start()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

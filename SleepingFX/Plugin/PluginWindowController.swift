@@ -18,7 +18,7 @@ final class PluginWindowController: NSWindowController, NSWindowDelegate {
 
     /// Title of the window of the plugin in `slot` (0-based).
     nonisolated static func title(name: String, slot: Int) -> String {
-        "\(name) (ranura \(slot + 1))"
+        L("%@ (slot %@)", name, String(slot + 1))
     }
 
     init(plugin: LoadedPlugin, slot: Int) {
@@ -64,7 +64,7 @@ final class PluginWindowController: NSWindowController, NSWindowDelegate {
     private func install(_ viewController: NSViewController?) {
         guard let window else { return }
         guard let viewController else {
-            let label = NSTextField(labelWithString: "«\(plugin.ref.name)» no tiene interfaz propia.")
+            let label = NSTextField(labelWithString: L("“%@” has no interface of its own.", plugin.ref.name))
             label.alignment = .center
             label.frame = NSRect(x: 20, y: 80, width: 440, height: 40)
             let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))

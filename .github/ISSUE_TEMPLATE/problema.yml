@@ -1,39 +1,43 @@
-name: Algo no funciona
-description: Un fallo, un cuelgue o un plugin que da problemas
+name: Something does not work · Algo no funciona
+description: A bug, a hang or a plugin that misbehaves · Un fallo, un cuelgue o un plugin que da problemas
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: English or Spanish, either is fine. · Puedes escribir en inglés o en español.
   - type: textarea
     id: que-pasa
     attributes:
-      label: Qué pasa
-      description: Qué hiciste, qué esperabas y qué ocurrió.
+      label: What happens · Qué pasa
+      description: What you did, what you expected and what happened. · Qué hiciste, qué esperabas y qué ocurrió.
     validations:
       required: true
   - type: input
     id: macos
     attributes:
-      label: Versión de macOS y tipo de Mac
+      label: macOS version and Mac · Versión de macOS y tipo de Mac
       placeholder: "macOS 15.2, Apple Silicon"
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Versión de SleepingFX
-      placeholder: "1.0.0"
+      label: SleepingFX version · Versión de SleepingFX
+      description: Menu → About SleepingFX · Menú → Acerca de SleepingFX
+      placeholder: "1.1.0"
   - type: input
     id: salida
     attributes:
-      label: Salida de audio
-      description: La salida que estás procesando, y su frecuencia de muestreo si la sabes.
+      label: Audio output · Salida de audio
+      description: The output being processed, and its sample rate if you know it. · La salida que estás procesando, y su frecuencia de muestreo si la sabes.
   - type: input
     id: plugins
     attributes:
-      label: Plugins en la cadena
-      placeholder: "1: …, 2: …, 3: vacía"
+      label: Plugins in the chain · Plugins en la cadena
+      placeholder: "1: …, 2: …, 3: —"
   - type: textarea
     id: registro
     attributes:
-      label: Registro
-      description: Menú → «Mostrar registro…». Pega las últimas líneas (revisa que no haya nada que no quieras publicar).
+      label: Log · Registro
+      description: Menu → Help → Show Log…. Paste the last lines (check there is nothing you don't want to publish). · Menú → Ayuda → Mostrar registro…. Pega las últimas líneas (revisa que no haya nada que no quieras publicar).
       render: text

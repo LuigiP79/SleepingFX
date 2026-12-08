@@ -67,7 +67,7 @@ final class CaptureSession: @unchecked Sendable {
         // re-captured (feedback). Refuse to run if we cannot identify ourselves.
         let ownProcess = CA.processObject(for: getpid())
         guard ownProcess != kAudioObjectUnknown else {
-            throw CoreAudioError(status: kAudioHardwareUnknownPropertyError, operation: "Identificar el proceso propio en Core Audio")
+            throw CoreAudioError(status: kAudioHardwareUnknownPropertyError, operation: L("Identify SleepingFX in Core Audio"))
         }
 
         // 1) Process tap. Prefer a tap of only what is sent to this device's first stream, so
@@ -81,7 +81,7 @@ final class CaptureSession: @unchecked Sendable {
         guard tapFormat.mFormatID == kAudioFormatLinearPCM,
               tapFormat.mFormatFlags & kAudioFormatFlagIsFloat != 0,
               tapFormat.mBitsPerChannel == 32 else {
-            throw CoreAudioError(status: kAudioDeviceUnsupportedFormatError, operation: "Formato de la captura no soportado")
+            throw CoreAudioError(status: kAudioDeviceUnsupportedFormatError, operation: L("Unsupported capture format"))
         }
 
         // 2) Private aggregate: the real output device (clock master) + the tap as input.
@@ -102,7 +102,7 @@ final class CaptureSession: @unchecked Sendable {
             ],
         ]
         var aggregate = AudioObjectID(kAudioObjectUnknown)
-        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &aggregate), "Crear aggregate device")
+        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &aggregate), L("Create the aggregate device"))
         aggregateID = aggregate
 
         // The aggregate's streams can take a moment to appear.
@@ -117,7 +117,7 @@ final class CaptureSession: @unchecked Sendable {
         }
         guard !inputLayout.isEmpty, !outputLayout.isEmpty else {
             throw CoreAudioError(status: kAudioHardwareNotRunningError,
-                                 operation: "El aggregate no expone entradas/salidas (in \(inputLayout), out \(outputLayout))")
+                                 operation: L("The aggregate device has no inputs or outputs (in %@, out %@)", "\(inputLayout)", "\(outputLayout)"))
         }
 
         // Sample rate: the aggregate follows its clock device; make sure it matches.
@@ -156,7 +156,7 @@ final class CaptureSession: @unchecked Sendable {
                                        inputL: routing.inL, inputR: routing.inR,
                                        outputL: routing.outL, outputR: routing.outR,
                                        capacityFrames: Self.engineCapacityFrames) else {
-            throw CoreAudioError(status: kAudioHardwareIllegalOperationError, operation: "Inicializar el motor de audio")
+            throw CoreAudioError(status: kAudioHardwareIllegalOperationError, operation: L("Initialize the audio engine"))
         }
         engine.bypass = chain.bypassAll
         for slot in 0..<Int(SFX_PLUGIN_SLOTS) {
@@ -166,7 +166,7 @@ final class CaptureSession: @unchecked Sendable {
             }
         }
         self.engine = engine
-        try check(engine.start(), "Arrancar el IOProc")
+        try check(engine.start(), L("Start the IOProc"))
     }
 
     struct Routing: Equatable {
@@ -189,13 +189,13 @@ final class CaptureSession: @unchecked Sendable {
                 first = inputLayout.count - 1
             } else {
                 throw CoreAudioError(status: kAudioHardwareBadStreamError,
-                                     operation: "Localizar la captura en el aggregate (entradas \(inputLayout), captura \(tapChannels) ch)")
+                                     operation: L("Find the capture in the aggregate device (inputs %@, capture %@ ch)", "\(inputLayout)", String(tapChannels)))
             }
         }
         let inTotal = channels(from: first)
         let outTotal = Int(outputLayout.reduce(0, +))
         guard inTotal > 0, outTotal > 0 else {
-            throw CoreAudioError(status: kAudioHardwareBadStreamError, operation: "Aggregate sin canales")
+            throw CoreAudioError(status: kAudioHardwareBadStreamError, operation: L("Aggregate device without channels"))
         }
 
         var outL = Int(preferredStereo.0) - 1
@@ -246,7 +246,7 @@ final class CaptureSession: @unchecked Sendable {
         if status == noErr, tap != kAudioObjectUnknown { return (tap, .deviceStream, uuid) }
         Log.warn("Captura por dispositivo no disponible (\(CoreAudioError.describe(status))); usando captura global estéreo")
         let (status2, tap2, uuid2) = make(.globalStereo)
-        try check(status2, "Crear la captura")
+        try check(status2, L("Create the capture"))
         return (tap2, .globalStereo, uuid2)
     }
 

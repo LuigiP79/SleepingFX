@@ -1,0 +1,181 @@
+/* SleepingFX — Spanish. Keys are the English texts in the code.
+   Keep the placeholders (%@) of each key. Checked by Tools/check_localization.py. */
+
+/* MARK: Menu */
+"Grant Audio Capture Permission…" = "Conceder permiso de captura de audio…";
+"Processing Enabled" = "Procesamiento activado";
+"Plugin Chain" = "Cadena de plugins";
+"%@ · Empty" = "%@ · Vacía";
+"  (loading…)" = "  (cargando…)";
+"  (not loaded)" = "  (no cargado)";
+"  (bypassed)" = "  (bypass)";
+"Open Interface…" = "Abrir interfaz…";
+"Bypass" = "Bypass";
+"Latency: %@ ms" = "Latencia: %@ ms";
+"Empty (No Plugin)" = "Vacía (sin plugin)";
+"Searching for plugins…" = "Buscando plugins…";
+"Bypass Entire Chain" = "Bypass de toda la cadena";
+"Rescan and Reload Plugins" = "Reescanear y recargar plugins";
+"Move to" = "Mover a";
+"Slot %@ (swap with %@)" = "Ranura %@ (intercambiar con %@)";
+"Slot %@" = "Ranura %@";
+"Presets" = "Presets";
+"No presets yet" = "Aún no hay presets";
+"Save Current Chain as Preset…" = "Guardar la cadena actual como preset…";
+"Delete Preset" = "Eliminar preset";
+"Separate Chain for Each Output" = "Una cadena distinta para cada salida";
+"Processed Devices" = "Dispositivos procesados";
+"Process when the output is:" = "Procesar cuando la salida sea:";
+"Disconnected (uncheck to remove):" = "Desconectados (desmarcar para quitar):";
+"%@  (current output)" = "%@  (salida actual)";
+"Buffer Size: %@" = "Tamaño de buffer: %@";
+"%@ samples" = "%@ muestras";
+"Show Clipping on the Menu Bar Icon" = "Avisar del clipping en el icono de la barra de menús";
+"Keyboard Shortcuts…" = "Atajos de teclado…";
+"Open at Login" = "Abrir al iniciar sesión";
+"Approve in System Settings…" = "Aprobar en Ajustes del Sistema…";
+"Welcome Guide…" = "Guía de bienvenida…";
+"Online Tutorial" = "Tutorial en línea";
+"Report a Problem…" = "Informar de un problema…";
+"Show Log…" = "Mostrar registro…";
+"Check for Updates…" = "Buscar actualizaciones…";
+"Check for Updates Automatically" = "Buscar actualizaciones automáticamente";
+"Update Available: SleepingFX %@…" = "Actualización disponible: SleepingFX %@…";
+"About SleepingFX" = "Acerca de SleepingFX";
+"Quit SleepingFX" = "Salir de SleepingFX";
+
+/* MARK: Presets */
+"Save Preset" = "Guardar preset";
+"Name for the current plugin chain:" = "Nombre para la cadena de plugins actual:";
+"For example: Music, Movies, Late night" = "Por ejemplo: Música, Cine, Noche";
+"Save" = "Guardar";
+"Cancel" = "Cancelar";
+"Could not save the preset “%@”" = "No se pudo guardar el preset «%@»";
+"Replace the preset “%@”?" = "¿Sustituir el preset «%@»?";
+"It will be saved with the plugin chain as it is now." = "Se guardará con la cadena de plugins tal como está ahora.";
+"Replace" = "Sustituir";
+
+/* MARK: Updates */
+"SleepingFX %@ is available" = "SleepingFX %@ está disponible";
+"You have version %@. Download the new version from GitHub and replace the app in Applications." = "Tienes la versión %@. Descarga la nueva desde GitHub y sustituye la app en Aplicaciones.";
+"Download" = "Descargar";
+"Later" = "Más tarde";
+"SleepingFX is up to date" = "SleepingFX está al día";
+"Version %@ is the latest one." = "La versión %@ es la más reciente.";
+"Could not check for updates" = "No se pudo buscar actualizaciones";
+"GitHub answered with code %@" = "GitHub respondió con el código %@";
+
+/* MARK: Welcome window and About panel */
+"Welcome to SleepingFX" = "Te damos la bienvenida a SleepingFX";
+"Runs the sound of your Mac through your Audio Unit plugins, only on the outputs you choose." = "Pasa el sonido de tu Mac por tus plugins Audio Unit, solo en las salidas que elijas.";
+"It lives in the menu bar, under the waveform icon. Three steps and it is ready:" = "Vive en la barra de menús, bajo el icono de la onda. Tres pasos y está lista:";
+"1. Choose the outputs to process" = "1. Elige las salidas que se procesan";
+"Sound sent to the other outputs is left untouched. You can change this later in “Processed Devices”." = "El sonido que va a las demás salidas no se toca. Puedes cambiarlo luego en «Dispositivos procesados».";
+"2. Allow audio capture" = "2. Permite la captura de audio";
+"Permission" = "Permiso";
+"Allowed" = "Concedido";
+"Allow…" = "Permitir…";
+"Open System Settings…" = "Abrir Ajustes del Sistema…";
+"macOS asks for this permission because SleepingFX has to capture the sound to process it. The sound is never saved or sent anywhere." = "macOS pide este permiso porque SleepingFX tiene que capturar el sonido para procesarlo. El sonido nunca se guarda ni se envía a ningún sitio.";
+"3. Choose a plugin" = "3. Elige un plugin";
+"Choose a Plugin" = "Elegir un plugin";
+"Up to three plugins can be chained. Their interfaces, presets and the other options are in the menu bar." = "Se pueden encadenar hasta tres plugins. Sus interfaces, los presets y el resto de opciones están en la barra de menús.";
+"Once a day SleepingFX asks GitHub whether there is a newer version. The request carries no data other than the app’s version." = "Una vez al día, SleepingFX pregunta a GitHub si hay una versión nueva. La consulta no lleva más datos que la versión de la app.";
+"Read the Tutorial" = "Leer el tutorial";
+"Done" = "Listo";
+"Free software under the MIT License." = "Software libre con licencia MIT.";
+
+/* MARK: Status */
+"Starting…" = "Arrancando…";
+"Paused while the Mac sleeps" = "En reposo";
+"No audio output" = "Sin salida de audio";
+"Choose an output in “Processed Devices”" = "Elige una salida en «Dispositivos procesados»";
+"Not processing: %@" = "Sin procesar: %@";
+"%@ is not available" = "%@ no está disponible";
+"Disabled" = "Desactivado";
+"Audio capture permission is missing" = "Falta el permiso de captura de audio";
+"Starting on %@…" = "Arrancando en %@…";
+"Processing: %@" = "Procesando: %@";
+"Error: %@" = "Error: %@";
+"%@ — retrying in %@ s" = "%@ — reintentando en %@ s";
+"The device stopped responding" = "El dispositivo dejó de responder";
+"Core Audio is not responding" = "Core Audio no responde";
+"%@ · buffer %@" = "%@ · buffer %@";
+"SIMULATED · %@" = "SIMULADO · %@";
+"Simulated failure" = "Fallo simulado";
+"Latency: plugins %@ ms · total ≈ %@ ms" = "Latencia: plugins %@ ms · total ≈ %@ ms";
+"Plugin latency: %@ ms" = "Latencia de los plugins: %@ ms";
+"Over 0 dBFS at %@ (peak %@ dB), already in the original sound" = "Por encima de 0 dBFS a las %@ (pico %@ dB), ya venía así en el sonido original";
+"Over 0 dBFS at %@ (peak %@ dB), raised by the plugins" = "Por encima de 0 dBFS a las %@ (pico %@ dB), lo suben los plugins";
+
+/* MARK: Plugins */
+"Not loaded: SleepingFX quit unexpectedly %@ times. Use “Rescan and Reload Plugins” or choose it again." = "No se cargó: SleepingFX se cerró inesperadamente %@ veces. Usa «Reescanear y recargar plugins» o elígelo de nuevo.";
+"Could not load “%@”: %@" = "No se pudo cargar «%@»: %@";
+"The plugin “%@” is not installed" = "El plugin «%@» no está instalado";
+"Could not open “%@”" = "No se pudo instanciar «%@»";
+"“%@” is not an effect with an input and an output" = "«%@» no es un efecto con entrada y salida";
+"Invalid stereo format at %@ Hz" = "Formato estéreo a %@ Hz no válido";
+"“%@” does not accept stereo at %@ Hz (%@)" = "«%@» no acepta estéreo a %@ Hz (%@)";
+"“%@” could not prepare the audio (%@)" = "«%@» no pudo preparar el audio (%@)";
+"The saved state of “%@” has an unexpected format" = "Estado guardado de «%@» con formato inesperado";
+"%@ (slot %@)" = "%@ (ranura %@)";
+"“%@” has no interface of its own." = "«%@» no tiene interfaz propia.";
+
+/* MARK: On-screen notices (shortcuts) */
+"Processing on" = "Procesamiento activado";
+"Processing off" = "Procesamiento desactivado";
+"Entire chain bypassed" = "Bypass de toda la cadena: activado";
+"Entire chain active" = "Bypass de toda la cadena: desactivado";
+"Slot %@ is empty" = "La ranura %@ está vacía";
+"%@: bypassed" = "%@: en bypass";
+"%@: active" = "%@: activo";
+"Rescanning and reloading plugins…" = "Reescaneando y recargando plugins…";
+
+/* MARK: Keyboard shortcuts window */
+"Keyboard Shortcuts" = "Atajos de teclado";
+"Click a shortcut and press the new key combination. Esc cancels; ⌫ removes it. Shortcuts work even when SleepingFX is not in front, so use ⌘ or ⌃ (or an F key alone) to avoid clashing with other apps." = "Haz clic en un atajo y pulsa la combinación nueva. Esc cancela; ⌫ lo borra. Los atajos funcionan aunque SleepingFX no esté en primer plano, así que usa ⌘ o ⌃ (o una tecla F sola) para no pisar los de otras apps.";
+"Show an on-screen notice when a shortcut is used" = "Mostrar un aviso en pantalla al usar un atajo";
+"Remove Shortcut" = "Quitar el atajo";
+"Unavailable: %@" = "No disponible: %@";
+"Press the keys…" = "Pulsa la combinación…";
+"Record Shortcut" = "Grabar atajo";
+"Turn processing on or off" = "Activar o desactivar el procesamiento";
+"Bypass the entire chain" = "Bypass de toda la cadena";
+"Bypass plugin %@" = "Bypass del plugin %@";
+"Show or hide the interface of plugin %@" = "Mostrar u ocultar la interfaz del plugin %@";
+"Rescan and reload plugins" = "Reescanear y recargar plugins";
+"Space" = "Espacio";
+"Help" = "Ayuda";
+"Num %@" = "Num %@";
+"%@: %@" = "%@: %@";
+"macOS does not allow global shortcuts with only ⌥ or ⌥⇧. Add ⌘ or ⌃." = "macOS no permite atajos globales solo con ⌥ o ⌥⇧. Añade ⌘ o ⌃.";
+"Use at least ⌘ or ⌃ (or an F key alone) so it does not get in the way of typing in other apps." = "Usa al menos ⌘ o ⌃ (o una tecla F sola), para no pisar lo que escribes en otras apps.";
+"%@ was assigned to “%@”; it now belongs to “%@”." = "%@ estaba en «%@»; ahora es de «%@».";
+"another app already uses this combination." = "otra app ya usa esta combinación.";
+"the system does not accept it (error %@)." = "el sistema no la acepta (error %@).";
+
+/* MARK: Core Audio errors (shown after “Error:”) */
+"%@ failed (%@)" = "%@ falló (%@)";
+"Identify SleepingFX in Core Audio" = "Identificar el proceso propio en Core Audio";
+"Unsupported capture format" = "Formato de la captura no soportado";
+"Create the aggregate device" = "Crear aggregate device";
+"The aggregate device has no inputs or outputs (in %@, out %@)" = "El aggregate no expone entradas/salidas (in %@, out %@)";
+"Initialize the audio engine" = "Inicializar el motor de audio";
+"Start the IOProc" = "Arrancar el IOProc";
+"Find the capture in the aggregate device (inputs %@, capture %@ ch)" = "Localizar la captura en el aggregate (entradas %@, captura %@ ch)";
+"Aggregate device without channels" = "Aggregate sin canales";
+"Create the capture" = "Crear la captura";
+"Read property %@ of %@" = "Leer propiedad %@ de %@";
+"Write property %@ of %@" = "Escribir propiedad %@ de %@";
+"Size of %@" = "Tamaño de %@";
+"Read %@" = "Leer %@";
+
+/* MARK: Command line (--login-item) */
+"usage: --login-item=on|off|status" = "uso: --login-item=on|off|status";
+"error: %@" = "error: %@";
+"enabled" = "activado";
+"not registered" = "no registrado";
+"requires approval" = "pendiente de aprobar";
+"not found" = "no encontrado";
+"unknown" = "desconocido";
+"open at login: %@" = "abrir al iniciar sesión: %@";

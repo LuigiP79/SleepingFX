@@ -5,7 +5,7 @@ struct CoreAudioError: LocalizedError {
     let status: OSStatus
     let operation: String
 
-    var errorDescription: String? { "\(operation) falló (\(CoreAudioError.describe(status)))" }
+    var errorDescription: String? { L("%@ failed (%@)", operation, CoreAudioError.describe(status)) }
 
     static func describe(_ status: OSStatus) -> String {
         let n = UInt32(bitPattern: status)
@@ -56,7 +56,7 @@ enum CA {
         var size = UInt32(MemoryLayout<T>.size)
         try check(withUnsafeMutablePointer(to: &value) {
             AudioObjectGetPropertyData(object, &addr, 0, nil, &size, $0)
-        }, "Leer propiedad \(fourCC(selector)) de \(object)")
+        }, L("Read property %@ of %@", fourCC(selector), String(object)))
         return value
     }
 
@@ -68,7 +68,7 @@ enum CA {
         let size = UInt32(MemoryLayout<T>.size)
         try check(withUnsafeMutablePointer(to: &v) {
             AudioObjectSetPropertyData(object, &addr, 0, nil, size, $0)
-        }, "Escribir propiedad \(fourCC(selector)) de \(object)")
+        }, L("Write property %@ of %@", fourCC(selector), String(object)))
     }
 
     static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
@@ -89,12 +89,12 @@ enum CA {
                          of _: T.Type) throws -> [T] {
         var addr = address(selector, scope)
         var size: UInt32 = 0
-        try check(AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size), "Tamaño de \(fourCC(selector))")
+        try check(AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size), L("Size of %@", fourCC(selector)))
         let count = Int(size) / MemoryLayout<T>.stride
         if count == 0 { return [] }
         let buffer = UnsafeMutablePointer<T>.allocate(capacity: count)
         defer { buffer.deallocate() }
-        try check(AudioObjectGetPropertyData(object, &addr, 0, nil, &size, buffer), "Leer \(fourCC(selector))")
+        try check(AudioObjectGetPropertyData(object, &addr, 0, nil, &size, buffer), L("Read %@", fourCC(selector)))
         return Array(UnsafeBufferPointer(start: buffer, count: Int(size) / MemoryLayout<T>.stride))
     }
 

@@ -1,0 +1,5 @@
+/* System prompt for "System Audio Recording". */
+"NSAudioCaptureUsageDescription" = "SleepingFX captures system audio to run it through the effect plugins you choose before sending it to your audio output.";
+
+/* Only shown if a plugin asks for the audio input. */
+"NSMicrophoneUsageDescription" = "SleepingFX does not record your microphone; some audio plugins may ask for access to the audio input.";

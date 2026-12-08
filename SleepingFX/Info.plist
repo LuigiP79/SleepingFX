@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>es</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>SleepingFX</string>
 	<key>CFBundleExecutable</key>
@@ -14,14 +14,19 @@
 	<string>com.sleepingfx.SleepingFX</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>SleepingFX</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>1.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
@@ -29,9 +34,11 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>SleepingFX captura el audio del sistema para pasarlo por los plugins de efectos que elijas antes de enviarlo a tu salida de audio.</string>
+	<string>SleepingFX captures system audio to run it through the effect plugins you choose before sending it to your audio output.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 LuigiP79</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>SleepingFX no graba el micrófono; algunos plugins de audio pueden solicitar acceso a la entrada de audio.</string>
+	<string>SleepingFX does not record your microphone; some audio plugins may ask for access to the audio input.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

@@ -23,11 +23,11 @@ enum HotKeyAction: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .toggleProcessing: return "Activar o desactivar el procesamiento"
-        case .bypassChain: return "Bypass de toda la cadena"
-        case .bypassSlot1, .bypassSlot2, .bypassSlot3: return "Bypass del plugin \((slot ?? 0) + 1)"
-        case .windowSlot1, .windowSlot2, .windowSlot3: return "Mostrar u ocultar la interfaz del plugin \((slot ?? 0) + 1)"
-        case .rescanPlugins: return "Reescanear y recargar plugins"
+        case .toggleProcessing: return L("Turn processing on or off")
+        case .bypassChain: return L("Bypass the entire chain")
+        case .bypassSlot1, .bypassSlot2, .bypassSlot3: return L("Bypass plugin %@", String((slot ?? 0) + 1))
+        case .windowSlot1, .windowSlot2, .windowSlot3: return L("Show or hide the interface of plugin %@", String((slot ?? 0) + 1))
+        case .rescanPlugins: return L("Rescan and reload plugins")
         }
     }
 }
@@ -64,9 +64,9 @@ struct KeyCombo: Codable, Hashable {
     ]
 
     private static let specialKeys: [Int: String] = [
-        kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Espacio", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
+        kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: L("Space"), kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
         kVK_Escape: "⎋", kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
-        kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟", kVK_Help: "Ayuda",
+        kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟", kVK_Help: L("Help"),
         kVK_ANSI_KeypadEnter: "⌤", kVK_ANSI_KeypadClear: "⌧",
     ]
 
@@ -85,9 +85,9 @@ struct KeyCombo: Codable, Hashable {
         if isFunctionKey { return nil }
         if !m.cmd && !m.control {
             if m.option {
-                return "macOS no permite atajos globales solo con ⌥ o ⌥⇧. Añade ⌘ o ⌃."
+                return L("macOS does not allow global shortcuts with only ⌥ or ⌥⇧. Add ⌘ or ⌃.")
             }
-            return "Usa al menos ⌘ o ⌃ (o una tecla F sola), para no pisar lo que escribes en otras apps."
+            return L("Use at least ⌘ or ⌃ (or an F key alone) so it does not get in the way of typing in other apps.")
         }
         return nil
     }
@@ -107,7 +107,7 @@ struct KeyCombo: Codable, Hashable {
         let code = Int(keyCode)
         if let name = Self.functionKeys[code] ?? Self.specialKeys[code] { return name }
         let character = Self.character(for: UInt16(keyCode)) ?? "#\(keyCode)"
-        return Self.keypadKeys.contains(code) ? "Num \(character)" : character
+        return Self.keypadKeys.contains(code) ? L("Num %@", character) : character
     }
 
     /// The character the key produces with no modifiers in the current layout.
@@ -168,7 +168,7 @@ final class HotKeyCenter: ObservableObject {
         if let combo {
             if let other = mapping.first(where: { $0.value == combo && $0.key != action })?.key {
                 mapping[other] = nil
-                note = "\(combo.display) estaba en «\(other.title)»; ahora es de «\(action.title)»."
+                note = L("%@ was assigned to “%@”; it now belongs to “%@”.", combo.display, other.title, action.title)
             }
             mapping[action] = combo
             Log.info("Atajo \(combo.display) → \(action.title)")
@@ -179,7 +179,7 @@ final class HotKeyCenter: ObservableObject {
         Settings.shared.hotKeys = Dictionary(uniqueKeysWithValues: mapping.map { ($0.key.rawValue, $0.value) })
         registerAll()
         if let combo, let failure = failures[action] {
-            return "\(combo.display): \(failure)"
+            return L("%@: %@", combo.display, failure)
         }
         return note
     }
@@ -244,8 +244,8 @@ final class HotKeyCenter: ObservableObject {
                 registered[id] = (ref, action)
             } else {
                 newFailures[action] = status == OSStatus(eventHotKeyExistsErr)
-                    ? "otra app ya usa esta combinación."
-                    : "el sistema no la acepta (error \(status))."
+                    ? L("another app already uses this combination.")
+                    : L("the system does not accept it (error %@).", String(status))
                 Log.warn("Atajo \(combo.display) para «\(action.title)» no registrado (\(status))")
             }
         }

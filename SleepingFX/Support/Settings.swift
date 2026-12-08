@@ -54,12 +54,20 @@ final class Settings {
         static let slotBypass = "SlotBypass"
         static let hotKeys = "HotKeys"
         static let hotKeyHUD = "HotKeyHUD"
+        static let clipWarning = "ClipWarning"
         static let bypass = "PluginBypass"
         static let bufferFrames = "BufferFrames"
         static let debugLogging = "DebugLogging"
         static let debugCommands = "DebugCommands"
         static let debugDryRun = "DebugDryRun"
         static let uncleanExits = "UncleanExits"
+        static let chainPerOutput = "ChainPerOutput"
+        static let chainOwner = "ChainOwner"
+        static let welcomeShown = "WelcomeShown"
+        static let checkUpdates = "CheckUpdates"
+        static let lastUpdateCheck = "LastUpdateCheck"
+        static let knownReleaseVersion = "KnownReleaseVersion"
+        static let knownReleaseURL = "KnownReleaseURL"
     }
 
     var enabled: Bool {
@@ -147,9 +155,63 @@ final class Settings {
         }
     }
 
+    /// Each processed output keeps its own chain.
+    var chainPerOutput: Bool {
+        get { defaults.bool(forKey: Key.chainPerOutput) }
+        set { defaults.set(newValue, forKey: Key.chainPerOutput) }
+    }
+
+    /// The output whose chain is loaded now (with `chainPerOutput`).
+    var chainOwner: DeviceRef? {
+        get { defaults.data(forKey: Key.chainOwner).flatMap { try? JSONDecoder().decode(DeviceRef.self, from: $0) } }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Key.chainOwner)
+            } else {
+                defaults.removeObject(forKey: Key.chainOwner)
+            }
+        }
+    }
+
+    /// The welcome window has been seen (or the app was already set up).
+    var welcomeShown: Bool {
+        get { defaults.bool(forKey: Key.welcomeShown) }
+        set { defaults.set(newValue, forKey: Key.welcomeShown) }
+    }
+
+    /// Look for new versions once a day.
+    var checkUpdates: Bool {
+        get { defaults.object(forKey: Key.checkUpdates) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.checkUpdates) }
+    }
+
+    var lastUpdateCheck: Date? {
+        get { defaults.object(forKey: Key.lastUpdateCheck) as? Date }
+        set { defaults.set(newValue, forKey: Key.lastUpdateCheck) }
+    }
+
+    /// The latest release seen on GitHub.
+    var knownRelease: UpdateChecker.Release? {
+        get {
+            guard let version = defaults.string(forKey: Key.knownReleaseVersion),
+                  let url = defaults.url(forKey: Key.knownReleaseURL) else { return nil }
+            return UpdateChecker.Release(version: version, url: url)
+        }
+        set {
+            defaults.set(newValue?.version, forKey: Key.knownReleaseVersion)
+            defaults.set(newValue?.url, forKey: Key.knownReleaseURL)
+        }
+    }
+
     /// Show a short on-screen notice when a shortcut is used.
     var hotKeyHUD: Bool {
         get { defaults.object(forKey: Key.hotKeyHUD) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.hotKeyHUD) }
+    }
+
+    /// Change the menu bar icon while the output goes over 0 dBFS.
+    var clipWarning: Bool {
+        get { defaults.object(forKey: Key.clipWarning) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.clipWarning) }
     }
 }

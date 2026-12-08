@@ -8,8 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		001AD63EDB298AE9E2E5678E /* PluginHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FF992C4D00F81C580E6A7E /* PluginHost.swift */; };
+		003DC12339DABBFBE33D9FCE /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0BFFE953310CA675E9252E40 /* InfoPlist.strings */; };
 		0C3DD89F990F05692449082A /* CaptureSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B05FB98AEBF6E30CF746D766 /* CaptureSession.swift */; };
 		1699C3A7A995CDFB36E2F5C9 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23E5B636AC756610FAAD4C9 /* AppModel.swift */; };
+		284390C594BAAB701A46FD02 /* AppLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC4F97C4EB2BBC0E0D7DAB2 /* AppLinks.swift */; };
 		336513D493C5C60EBB15F544 /* CoreAudioUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1233D4A436994937A8E2AAF3 /* CoreAudioUtils.swift */; };
 		38F4CEF4FF36B310D01A1018 /* SleepingFXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49A2ABC10EE145CFF4B7B97 /* SleepingFXApp.swift */; };
 		39640107C2A7E38153823DB9 /* HotKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9B8889E697E61BDE636C81 /* HotKeys.swift */; };
@@ -20,29 +22,46 @@
 		7189F2E1EE54BD06E156AB69 /* PluginSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4BCF12B7E6F52BCF89EE4C /* PluginSelfTest.swift */; };
 		765EE396FD5FA9E7EC92E87F /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F70432D20068A3AEE522731 /* Log.swift */; };
 		7862C106E09CFAAD077FFF18 /* ShortcutsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB77009DE28A850D95722C31 /* ShortcutsWindow.swift */; };
+		8020D97224408929B1052184 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43648A39DFF384B0DC9128F5 /* Localization.swift */; };
 		826608A941DC473F0F81654E /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C8A11A79E37578E14406A7 /* Settings.swift */; };
+		8ADA823CEC2AB1451CC175C2 /* WelcomeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BFFEE725B1534E7FB6821B /* WelcomeWindow.swift */; };
+		97EE22F6A83AC2AA913E2756 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DFA4A55A77E2808B4E04B90 /* UpdateChecker.swift */; };
 		9C06804AA4CABCAE69CE46D4 /* MenuContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D8D763D7F2D21D22413718 /* MenuContent.swift */; };
 		A021DA869FA179434DCC0F28 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = FB84B5CB5D5C23A130513A09 /* AppIcon.icns */; };
 		AED96D8C530B7B224AD1378F /* SFXIOEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = C1F6152EC35731C3384A0372 /* SFXIOEngine.m */; };
+		AFB1F623A39F5A9B9DB603F9 /* PresetPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F84C2C2AEE4D18EE5CFA7D2 /* PresetPrompt.swift */; };
 		BC67A28AB19C0DD463C2AA16 /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FDADA4DA2886EBE76CCDBAC /* LoginItem.swift */; };
+		D88403020113044C6A60DDE9 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 8F3300FFDFB43962C0AC6B1F /* Localizable.strings */; };
+		F3A37A405CA988C2E64DED8D /* ChainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E407BEF0D1BD4280D87D01C /* ChainStore.swift */; };
+		FB3A8519A5CF6B8498D8C3C7 /* SFXIOEngine+Slots.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD20778A915913BFA42E9CBD /* SFXIOEngine+Slots.swift */; };
 		FF8ED74938EDB6CC04FB7A2B /* PluginWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB997CB89084C21EDD03DBFA /* PluginWindowController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		00D8D763D7F2D21D22413718 /* MenuContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuContent.swift; sourceTree = "<group>"; };
+		085115B53ADE3F4CD24B4A5D /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		1233D4A436994937A8E2AAF3 /* CoreAudioUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreAudioUtils.swift; sourceTree = "<group>"; };
+		195A0BF1CDB180C941BAE833 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		1B2B42A7BF90F891050842E8 /* SleepingFX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SleepingFX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		29FF992C4D00F81C580E6A7E /* PluginHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginHost.swift; sourceTree = "<group>"; };
+		43648A39DFF384B0DC9128F5 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		4B4BCF12B7E6F52BCF89EE4C /* PluginSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSelfTest.swift; sourceTree = "<group>"; };
+		4FC4F97C4EB2BBC0E0D7DAB2 /* AppLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinks.swift; sourceTree = "<group>"; };
+		50359C4556E6C615E539B91C /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		586781B5E53E4BCADB8FFC65 /* SleepingFX.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SleepingFX.entitlements; sourceTree = "<group>"; };
 		5F75B3F4E6A254B1D6E6EC9B /* SleepingFX-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "SleepingFX-Bridging-Header.h"; sourceTree = "<group>"; };
+		5F84C2C2AEE4D18EE5CFA7D2 /* PresetPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetPrompt.swift; sourceTree = "<group>"; };
 		6F70432D20068A3AEE522731 /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
 		794670CFC25B5B55C7BD5F5C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7FDADA4DA2886EBE76CCDBAC /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
+		8DFA4A55A77E2808B4E04B90 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
+		91BFFEE725B1534E7FB6821B /* WelcomeWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeWindow.swift; sourceTree = "<group>"; };
 		9793583006D0C2878848CB5E /* HUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD.swift; sourceTree = "<group>"; };
+		9E407BEF0D1BD4280D87D01C /* ChainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChainStore.swift; sourceTree = "<group>"; };
 		B05FB98AEBF6E30CF746D766 /* CaptureSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureSession.swift; sourceTree = "<group>"; };
 		B1C8A11A79E37578E14406A7 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		BB997CB89084C21EDD03DBFA /* PluginWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginWindowController.swift; sourceTree = "<group>"; };
+		BD20778A915913BFA42E9CBD /* SFXIOEngine+Slots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SFXIOEngine+Slots.swift"; sourceTree = "<group>"; };
 		C1F6152EC35731C3384A0372 /* SFXIOEngine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SFXIOEngine.m; sourceTree = "<group>"; };
 		C84322C14FE8144166811BA4 /* DebugCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugCommands.swift; sourceTree = "<group>"; };
 		DB77009DE28A850D95722C31 /* ShortcutsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsWindow.swift; sourceTree = "<group>"; };
@@ -52,6 +71,7 @@
 		F23E5B636AC756610FAAD4C9 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		F499DFFD98E602090DF5EB93 /* SFXIOEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SFXIOEngine.h; sourceTree = "<group>"; };
 		F8CB69234D738C62B228B611 /* CapturePermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePermission.swift; sourceTree = "<group>"; };
+		FAC85448A564283CE402CCCB /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FB84B5CB5D5C23A130513A09 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -71,6 +91,7 @@
 				1233D4A436994937A8E2AAF3 /* CoreAudioUtils.swift */,
 				F499DFFD98E602090DF5EB93 /* SFXIOEngine.h */,
 				C1F6152EC35731C3384A0372 /* SFXIOEngine.m */,
+				BD20778A915913BFA42E9CBD /* SFXIOEngine+Slots.swift */,
 				5F75B3F4E6A254B1D6E6EC9B /* SleepingFX-Bridging-Header.h */,
 			);
 			path = Audio;
@@ -96,7 +117,9 @@
 			children = (
 				9793583006D0C2878848CB5E /* HUD.swift */,
 				00D8D763D7F2D21D22413718 /* MenuContent.swift */,
+				5F84C2C2AEE4D18EE5CFA7D2 /* PresetPrompt.swift */,
 				DB77009DE28A850D95722C31 /* ShortcutsWindow.swift */,
+				91BFFEE725B1534E7FB6821B /* WelcomeWindow.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -104,14 +127,17 @@
 		B63BDC3BF95423B796AB23AB /* Support */ = {
 			isa = PBXGroup;
 			children = (
+				4FC4F97C4EB2BBC0E0D7DAB2 /* AppLinks.swift */,
 				F8CB69234D738C62B228B611 /* CapturePermission.swift */,
 				C84322C14FE8144166811BA4 /* DebugCommands.swift */,
 				DD9B8889E697E61BDE636C81 /* HotKeys.swift */,
+				43648A39DFF384B0DC9128F5 /* Localization.swift */,
 				6F70432D20068A3AEE522731 /* Log.swift */,
 				7FDADA4DA2886EBE76CCDBAC /* LoginItem.swift */,
 				4B4BCF12B7E6F52BCF89EE4C /* PluginSelfTest.swift */,
 				ECD0C53C2581DA1968258798 /* SelfTest.swift */,
 				B1C8A11A79E37578E14406A7 /* Settings.swift */,
+				8DFA4A55A77E2808B4E04B90 /* UpdateChecker.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -128,6 +154,8 @@
 			isa = PBXGroup;
 			children = (
 				FB84B5CB5D5C23A130513A09 /* AppIcon.icns */,
+				0BFFE953310CA675E9252E40 /* InfoPlist.strings */,
+				8F3300FFDFB43962C0AC6B1F /* Localizable.strings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -135,6 +163,7 @@
 		FA944F9B2454BD86BC405F4A /* Plugin */ = {
 			isa = PBXGroup;
 			children = (
+				9E407BEF0D1BD4280D87D01C /* ChainStore.swift */,
 				29FF992C4D00F81C580E6A7E /* PluginHost.swift */,
 				BB997CB89084C21EDD03DBFA /* PluginWindowController.swift */,
 			);
@@ -192,6 +221,7 @@
 			knownRegions = (
 				Base,
 				en,
+				es,
 			);
 			mainGroup = B6820953C396C32EF61B1E84;
 			minimizedProjectReferenceProxies = 1;
@@ -211,6 +241,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A021DA869FA179434DCC0F28 /* AppIcon.icns in Resources */,
+				003DC12339DABBFBE33D9FCE /* InfoPlist.strings in Resources */,
+				D88403020113044C6A60DDE9 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,28 +253,56 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				284390C594BAAB701A46FD02 /* AppLinks.swift in Sources */,
 				1699C3A7A995CDFB36E2F5C9 /* AppModel.swift in Sources */,
 				647AC4716F43FFAC8877D528 /* CapturePermission.swift in Sources */,
 				0C3DD89F990F05692449082A /* CaptureSession.swift in Sources */,
+				F3A37A405CA988C2E64DED8D /* ChainStore.swift in Sources */,
 				336513D493C5C60EBB15F544 /* CoreAudioUtils.swift in Sources */,
 				67180EA78E19EA74BCD8FDE6 /* DebugCommands.swift in Sources */,
 				662723701D0570641901CA34 /* HUD.swift in Sources */,
 				39640107C2A7E38153823DB9 /* HotKeys.swift in Sources */,
+				8020D97224408929B1052184 /* Localization.swift in Sources */,
 				765EE396FD5FA9E7EC92E87F /* Log.swift in Sources */,
 				BC67A28AB19C0DD463C2AA16 /* LoginItem.swift in Sources */,
 				9C06804AA4CABCAE69CE46D4 /* MenuContent.swift in Sources */,
 				001AD63EDB298AE9E2E5678E /* PluginHost.swift in Sources */,
 				7189F2E1EE54BD06E156AB69 /* PluginSelfTest.swift in Sources */,
 				FF8ED74938EDB6CC04FB7A2B /* PluginWindowController.swift in Sources */,
+				AFB1F623A39F5A9B9DB603F9 /* PresetPrompt.swift in Sources */,
+				FB3A8519A5CF6B8498D8C3C7 /* SFXIOEngine+Slots.swift in Sources */,
 				AED96D8C530B7B224AD1378F /* SFXIOEngine.m in Sources */,
 				59D7414F9C2F7F915756AEF0 /* SelfTest.swift in Sources */,
 				826608A941DC473F0F81654E /* Settings.swift in Sources */,
 				7862C106E09CFAAD077FFF18 /* ShortcutsWindow.swift in Sources */,
 				38F4CEF4FF36B310D01A1018 /* SleepingFXApp.swift in Sources */,
+				97EE22F6A83AC2AA913E2756 /* UpdateChecker.swift in Sources */,
+				8ADA823CEC2AB1451CC175C2 /* WelcomeWindow.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		0BFFE953310CA675E9252E40 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				50359C4556E6C615E539B91C /* en */,
+				195A0BF1CDB180C941BAE833 /* es */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		8F3300FFDFB43962C0AC6B1F /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				085115B53ADE3F4CD24B4A5D /* en */,
+				FAC85448A564283CE402CCCB /* es */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		1BC353C9813F3F3B02F3E780 /* Debug */ = {

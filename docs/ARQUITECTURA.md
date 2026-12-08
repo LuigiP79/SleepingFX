@@ -1,7 +1,7 @@
 # Cómo funciona SleepingFX
 
 Notas técnicas para quien quiera entender el código, depurarlo o contribuir. Para usar la app
-basta con el [README](../README.md).
+basta con el [README](../README.es.md) ([en inglés](../README.md)).
 
 ## Camino del audio
 
@@ -43,6 +43,19 @@ apps ──► salida elegida (stream de salida) ──► [captura, mutedWhenTa
     en una ranura nueva.
 
   Se guarda al cambiar de plugin, al cerrar su ventana, cada 30 s si ha cambiado y al salir.
+- **Mover de ranura** (`Audio/SFXIOEngine+Slots.swift`, `AppModel.moveSlot`). Intercambia los
+  render blocks y el bypass de dos ranuras en el motor sin parar el audio, y con ellos los
+  archivos de estado de cada ranura y las ventanas abiertas.
+- **Presets y cadena por salida** (`Plugin/ChainStore.swift`). Un `ChainSnapshot` guarda, por
+  ranura, el plugin, el bypass y su `fullState`, en un plist binario:
+  - `Presets/<nombre>.plist`, los presets que guarda el usuario (eliminar los manda a la
+    Papelera);
+  - `OutputChains/<nombre (modelo)>.plist`, la cadena de cada salida cuando está activada «Una
+    cadena distinta para cada salida». La clave usa el nombre y el modelo, no el UID, para que
+    la misma interfaz en otro puerto USB comparta cadena.
+
+  Al cambiar de salida, `switchChainForCurrentOutput` guarda la cadena de la salida que se deja
+  y aplica la de la que llega, si tiene.
 - **Por dispositivo** (`App/AppModel.swift`). Escucha la salida por defecto y, en el
   dispositivo, la frecuencia de muestreo, la configuración de streams, el par estéreo preferido
   y si sigue vivo. Los cambios se agrupan (0,3 s) y se aplican en serie:
@@ -52,6 +65,43 @@ apps ──► salida elegida (stream de salida) ──► [captura, mutedWhenTa
 - **Atajos** (`Support/HotKeys.swift`). `RegisterEventHotKey` de Carbon: funcionan en todo el
   sistema sin permiso de Accesibilidad. macOS 15+ rechaza los atajos globales que solo llevan ⌥
   o ⌥⇧, por eso se exige ⌘ o ⌃ (o una tecla F sola).
+
+## Aviso de clipping
+
+El IOProc mide en cada ciclo el pico de entrada (lo capturado) y el de salida (lo que sale de la
+cadena) con `vDSP_maxmgv`, sin locks. `AppModel` los lee y pone a cero cada 2 s. Si el pico de
+salida pasa de 1,0 (0 dBFS; exactamente 1,0 no cuenta), se anota la hora, el pico y si la
+entrada ya pasaba de 1,0 («ya venía así») o no («lo suben los plugins»). El icono cambia durante
+unos 4 s y el menú muestra la última vez; el registro lo anota como mucho una vez por minuto.
+
+No se toca el audio: dentro de la cadena todo va en Float32 y no clipea; el recorte ocurre en la
+conversión del driver al formato entero del conversor.
+
+## Aviso de versiones nuevas
+
+`Support/UpdateChecker.swift` pide `https://api.github.com/repos/LuigiP79/SleepingFX/releases/latest`
+una vez al día (si está activado; 20 s después de arrancar y luego cada 6 h comprueba si toca).
+Compara `tag_name` con `CFBundleShortVersionString` por números (1.10.0 > 1.9.2). Solo manda
+la cabecera `User-Agent: SleepingFX/<versión>`, con una sesión efímera (sin cookies ni caché en
+disco). Es la única conexión de red de la app.
+
+## Idiomas
+
+La interfaz está en inglés y español. Los textos se escriben en inglés en el código y ese texto
+es la clave de traducción:
+
+- `L("Processing: %@", nombre)` para textos con formato y `L("…")` para el resto. Las etiquetas
+  fijas de SwiftUI (`Text("…")`, `Button("…")`, `Toggle("…")`, `Menu("…")`, `LabeledContent("…")`,
+  `Link("…")`) usan la misma tabla.
+- Nunca se interpola dentro de un texto traducible: se usa `%@` y se pasan textos.
+- Las traducciones están en `SleepingFX/Resources/<idioma>.lproj/Localizable.strings`, y las
+  del aviso de permisos en `InfoPlist.strings`. El inglés es el idioma base y el de reserva.
+- `Tools/check_localization.py` avisa de textos sin traducir, traducciones que ya no se usan y
+  marcadores `%@` que no coinciden. Pásalo antes de cada commit que toque textos.
+
+Para añadir un idioma: copia `es.lproj` con el código del idioma (por ejemplo `fr.lproj`),
+traduce los valores, añádelo a `CFBundleLocalizations` en `Info.plist` y a la lista que comprueba
+el self-test. Los mensajes del registro y de los self-tests no se traducen.
 
 ## Robustez
 
@@ -73,8 +123,7 @@ los plugins. Con 512 muestras a 48 kHz son algo más de 21 ms más los plugins.
 
 - Solo se procesa el par estéreo preferido de la salida (normalmente 1-2). El resto de canales
   pasa sin procesar.
-- El orden de la cadena es el de las ranuras. Para reordenar, cambia los plugins de ranura; cada
-  ranura guarda sus propios ajustes.
+- El orden de la cadena es el de las ranuras (se reordena con «Mover a ▸»). Siempre tres ranuras.
 - La app se firma *ad hoc*. macOS trata cada compilación como una app nueva y vuelve a pedir el
   permiso de audio. Firmando con un certificado propio (por ejemplo, con tu Apple ID en Xcode)
   el permiso se conserva entre compilaciones.
@@ -113,6 +162,13 @@ build/release/SleepingFX.app/Contents/MacOS/SleepingFX --selftest --plugins --on
 - `--plugins`: además, plugins de Apple (ganancia exacta y cadena de 3 ranuras).
 - `--only=<nombre>`: además, los plugins instalados cuyo nombre contenga ese texto (instanciar,
   render, cambio de frecuencia, estado e interfaz).
+- `--snapshot-ui=<carpeta>`: además, dibuja fuera de pantalla las ventanas de atajos y de
+  bienvenida (`shortcuts.png`, `welcome.png`) con salidas genéricas. Escribe atajos de prueba,
+  así que solo funciona en una copia con otro `CFBundleIdentifier`. Las capturas de `docs/img`
+  salen de ahí, una por idioma y con el acento azul de macOS:
+  ```bash
+  "<copia>.app/Contents/MacOS/SleepingFX" --selftest --snapshot-ui=<carpeta> -AppleLanguages "(en)" -AppleAccentColor 4
+  ```
 
 ## Depuración
 
@@ -141,8 +197,18 @@ build/release/SleepingFX.app/Contents/MacOS/SleepingFX --selftest --plugins --on
   - `sleepingfxctl open-ui:<n>`, `sleepingfxctl rescan`
   - `sleepingfxctl action:<acción>` (como si se pulsara su atajo)
   - `sleepingfxctl toggle-device:<nombre>`, `sleepingfxctl quit`
+  - `sleepingfxctl move-slot:<de>:<a>`
+  - `sleepingfxctl save-preset:<nombre>`, `load-preset:<nombre>`, `delete-preset:<nombre>`,
+    `chain-per-output:on|off`
+  - `sleepingfxctl welcome`, `about`, `check-updates`
+  - `sleepingfxctl simulate-clip:<pico entrada>:<pico salida>` (lineal; prueba el aviso de
+    clipping sin subir el volumen)
+  - `sleepingfxctl snapshot:<carpeta>` (PNG de las ventanas abiertas)
 
-  La lista completa está en `Support/DebugCommands.swift`.
+  Con `-b <bundle id>` las órdenes van a una copia de prueba (por defecto,
+  `com.sleepingfx.SleepingFX`). La lista completa está en `Support/DebugCommands.swift`.
+- **Versión fingida:** `defaults write <bundle id> DebugPretendVersion -string 0.9` hace que el
+  aviso de versiones nuevas crea que la app es más antigua.
 - **Arranque al iniciar sesión desde la terminal:**
   ```bash
   /Applications/SleepingFX.app/Contents/MacOS/SleepingFX --login-item=on|off|status
@@ -162,7 +228,8 @@ defaults delete com.sleepingfx.SleepingFX
 |---|---|
 | `SleepingFX/App` | Punto de entrada y `AppModel`, el coordinador |
 | `SleepingFX/Audio` | Captura, agregado, utilidades de Core Audio y el motor de tiempo real |
-| `SleepingFX/Plugin` | Catálogo, carga y estado de los Audio Units, ventanas de plugin |
-| `SleepingFX/Support` | Ajustes, atajos, permisos, registro, login item y self-tests |
-| `SleepingFX/UI` | Menú, ventana de atajos y aviso en pantalla |
+| `SleepingFX/Plugin` | Catálogo, carga y estado de los Audio Units, ventanas de plugin, presets |
+| `SleepingFX/Support` | Ajustes, atajos, permisos, registro, login item, idiomas, enlaces, aviso de versiones y self-tests |
+| `SleepingFX/Resources` | Icono y traducciones (`en.lproj`, `es.lproj`) |
+| `SleepingFX/UI` | Menú, ventanas de atajos y de bienvenida, «Acerca de», diálogo de presets y aviso en pantalla |
 | `Tools` | Herramientas de desarrollo |

@@ -45,7 +45,7 @@ final class ShortcutRecorder: ObservableObject {
         }
         let combo = KeyCombo(keyCode: event.keyCode, flags: flags)
         if let problem = combo.problem {
-            message = "\(combo.display): \(problem)"
+            message = L("%@: %@", combo.display, problem)
             return   // keep listening
         }
         stop()
@@ -65,13 +65,11 @@ struct ShortcutsView: View {
                     row(action)
                 }
             } footer: {
-                Text("Haz clic en un atajo y pulsa la combinación nueva. Esc cancela; ⌫ lo borra. "
-                     + "Los atajos funcionan aunque SleepingFX no esté en primer plano, así que usa ⌘ o ⌃ "
-                     + "(o una tecla F sola) para no pisar los de otras apps.")
+                Text("Click a shortcut and press the new key combination. Esc cancels; ⌫ removes it. Shortcuts work even when SleepingFX is not in front, so use ⌘ or ⌃ (or an F key alone) to avoid clashing with other apps.")
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Mostrar un aviso en pantalla al usar un atajo", isOn: $showHUD)
+                Toggle("Show an on-screen notice when a shortcut is used", isOn: $showHUD)
                     .onChange(of: showHUD) { _, newValue in Settings.shared.hotKeyHUD = newValue }
             }
             if let message = recorder.message {
@@ -101,7 +99,7 @@ struct ShortcutsView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
-                .help("Quitar el atajo")
+                .help("Remove Shortcut")
                 .disabled(center.mapping[action] == nil)
                 .opacity(center.mapping[action] == nil ? 0 : 1)
             }
@@ -109,7 +107,7 @@ struct ShortcutsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(action.title)
                 if let failure = center.failures[action] {
-                    Text("No disponible: \(failure)")
+                    Text(L("Unavailable: %@", failure))
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
@@ -118,8 +116,8 @@ struct ShortcutsView: View {
     }
 
     private func label(for action: HotKeyAction) -> String {
-        if recorder.recording == action { return "Pulsa la combinación…" }
-        return center.mapping[action]?.display ?? "Grabar atajo"
+        if recorder.recording == action { return L("Press the keys…") }
+        return center.mapping[action]?.display ?? L("Record Shortcut")
     }
 }
 
@@ -140,7 +138,7 @@ final class ShortcutsWindowController: NSWindowController, NSWindowDelegate {
         self.recorder = recorder
         let hosting = NSHostingController(rootView: ShortcutsView(center: .shared, recorder: recorder))
         let window = NSWindow(contentViewController: hosting)
-        window.title = "Atajos de teclado"
+        window.title = L("Keyboard Shortcuts")
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenNone]

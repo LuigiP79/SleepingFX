@@ -43,6 +43,7 @@ lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/SleepingFX"
 cp SleepingFX/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 [[ -f SleepingFX/Resources/AppIcon.icns ]] && cp SleepingFX/Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp -R SleepingFX/Resources/*.lproj "$APP/Contents/Resources/"
 
 codesign --force --sign - --entitlements SleepingFX/SleepingFX.entitlements --timestamp=none "$APP"
 codesign --verify --strict "$APP"
