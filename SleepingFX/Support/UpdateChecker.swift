@@ -19,7 +19,7 @@ final class UpdateChecker: ObservableObject {
         didSet {
             guard automatic != oldValue else { return }
             Settings.shared.checkUpdates = automatic
-            Log.info("Buscar actualizaciones automáticamente: \(automatic ? "sí" : "no")")
+            Log.info("Check for updates automatically: \(automatic ? "yes" : "no")")
             if automatic { checkIfDue() }
         }
     }
@@ -68,10 +68,10 @@ final class UpdateChecker: ObservableObject {
             Settings.shared.knownRelease = latest
             let newer = Self.isNewer(latest.version, than: Self.currentVersion)
             available = newer ? latest : nil
-            Log.info("Actualizaciones: última \(latest.version), instalada \(Self.currentVersion)")
+            Log.info("Updates: latest \(latest.version), installed \(Self.currentVersion)")
             if manual { newer ? offer(latest) : tellUpToDate() }
         } catch {
-            Log.warn("No se pudo buscar actualizaciones: \(error.localizedDescription)")
+            Log.warn("Could not check for updates: \(error.localizedDescription)")
             if manual { tellFailure(error) }
         }
     }

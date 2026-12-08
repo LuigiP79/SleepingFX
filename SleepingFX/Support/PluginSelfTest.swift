@@ -10,20 +10,20 @@ enum PluginSelfTest {
 
     static func run(filter: String?) {
         _ = NSApplication.shared
-        print("\n[plugins: catálogo]")
+        print("\n[plugins: catalog]")
         let catalog = PluginCatalog.installedEffects()
-        T.expect(catalog.count > 0, "catálogo con \(catalog.count) efectos instalados (\(PluginCatalog.grouped(catalog).count) fabricantes)")
+        T.expect(catalog.count > 0, "catalog with \(catalog.count) installed effects (\(PluginCatalog.grouped(catalog).count) manufacturers)")
 
         appleGainTest()
         chainTest()
         slotMoveTest()
         // Third-party plugins are tested only on request: --only=<part of the name>.
         guard let filter else {
-            print("\n(para probar plugins de terceros: --selftest --plugins --only=<nombre>)")
+            print("\n(to test third-party plugins: --selftest --plugins --only=<name>)")
             return
         }
         let targets = catalog.filter { $0.name.localizedCaseInsensitiveContains(filter) }
-        T.expect(!targets.isEmpty, "plugins que contienen «\(filter)»: \(targets.map(\.name))")
+        T.expect(!targets.isEmpty, "plugins containing “\(filter)”: \(targets.map(\.name))")
         for target in targets { thirdPartyTest(target) }
         if let a = targets.first, targets.count > 1 { swapTest(from: a, to: targets[1]) }
     }
@@ -64,7 +64,7 @@ enum PluginSelfTest {
     // MARK: Apple AUNBandEQ: exact, known gain
 
     static func appleGainTest() {
-        print("\n[plugin de Apple AUNBandEQ: ganancia conocida]")
+        print("\n[Apple plugin AUNBandEQ: known gain]")
         let ref = PluginRef(type: kAudioUnitType_Effect, subtype: kAudioUnitSubType_NBandEQ,
                             manufacturer: kAudioUnitManufacturer_Apple, name: "AUNBandEQ")
         do {
@@ -80,23 +80,23 @@ enum PluginSelfTest {
             pump(engine, cycles: 8, frames: 512, signal: signal)
             let out = pump(engine, cycles: 1, frames: 6000, signal: signal)   // > maxFrames: rendered in 2 slices
             let st = engine.readStats()
-            print("       diag: errores \(st.renderErrors) último \(CoreAudioError.describe(st.lastRenderError)) pulls \(st.pullCalls) ciclos \(st.cycles)")
+            print("       diag: errors \(st.renderErrors) last \(CoreAudioError.describe(st.lastRenderError)) pulls \(st.pullCalls) cycles \(st.cycles)")
             let gain: Float = powf(10, 6.0 / 20)
             let pL = peak(out, channel: 0), pR = peak(out, channel: 1)
-            T.expect(abs(pL - 0.1 * gain) < 0.004, String(format: "L: +6 dB aplicado (pico %.4f, esperado %.4f)", pL, 0.1 * gain))
-            T.expect(abs(pR - 0.05 * gain) < 0.002, String(format: "R: +6 dB aplicado (pico %.4f, esperado %.4f)", pR, 0.05 * gain))
+            T.expect(abs(pL - 0.1 * gain) < 0.004, String(format: "L: +6 dB applied (peak %.4f, expected %.4f)", pL, 0.1 * gain))
+            T.expect(abs(pR - 0.05 * gain) < 0.002, String(format: "R: +6 dB applied (peak %.4f, expected %.4f)", pR, 0.05 * gain))
             T.expect(out.get(buffer: 0, channel: 2, frame: 5999) == 0.2 && out.get(buffer: 0, channel: 5, frame: 0) == 0.2,
-                     "canales 3-6 pasan intactos")
-            T.expect(engine.readStats().renderErrors == 0, "0 errores de render (incluye un ciclo de 6000 frames troceado)")
+                     "channels 3-6 pass through untouched")
+            T.expect(engine.readStats().renderErrors == 0, "0 render errors (includes a chunked 6000-frame cycle)")
 
             engine.bypass = true
             let dry = pump(engine, cycles: 1, frames: 512, signal: signal)
-            T.expect(abs(peak(dry, channel: 0) - 0.1) < 0.002, "bypass → señal seca")
+            T.expect(abs(peak(dry, channel: 0) - 0.1) < 0.002, "bypass → dry signal")
             engine.bypass = false
 
             _ = engine.setRenderBlock(nil, maximumFrames: 0)
             let none = pump(engine, cycles: 1, frames: 512, signal: signal)
-            T.expect(abs(peak(none, channel: 0) - 0.1) < 0.002, "sin plugin → señal seca")
+            T.expect(abs(peak(none, channel: 0) - 0.1) < 0.002, "no plugin → dry signal")
             plugin.unprepare()
         } catch {
             T.expect(false, "AUNBandEQ: \(error.localizedDescription)")
@@ -115,7 +115,7 @@ enum PluginSelfTest {
     }
 
     static func chainTest() {
-        print("\n[cadena de 3 plugins en serie (AUNBandEQ +6, +3, -2 dB)]")
+        print("\n[chain of 3 plugins in series (AUNBandEQ +6, +3, -2 dB)]")
         do {
             let gains: [Float] = [6, 3, -2]
             let plugins = try gains.map(makeGainEQ)
@@ -131,36 +131,36 @@ enum PluginSelfTest {
                 let expected = 0.1 * powf(10, expectDB / 20)
                 let p = peak(out, channel: 0)
                 T.expect(abs(p - expected) < 0.004 && out.get(buffer: 0, channel: 4, frame: 10) == 0.2,
-                         String(format: "%@ → %+.0f dB (pico %.4f, esperado %.4f)", label, expectDB, p, expected))
+                         String(format: "%@ → %+.0f dB (peak %.4f, expected %.4f)", label, expectDB, p, expected))
             }
-            measured("las 3 ranuras", expectDB: 7)
-            measured("las 3 ranuras, ciclo de 6000 frames troceado", expectDB: 7, frames: 6000)
+            measured("all 3 slots", expectDB: 7)
+            measured("all 3 slots, chunked 6000-frame cycle", expectDB: 7, frames: 6000)
             engine.setBypass(true, forSlot: 1)
-            measured("ranura 2 en bypass", expectDB: 4)
+            measured("slot 2 bypassed", expectDB: 4)
             engine.setBypass(false, forSlot: 1)
             _ = engine.setRenderBlock(nil, forSlot: 0, maximumFrames: 0)
-            measured("ranura 1 vacía", expectDB: 1)
+            measured("slot 1 empty", expectDB: 1)
             engine.bypass = true
-            measured("bypass de toda la cadena", expectDB: 0)
+            measured("whole-chain bypass", expectDB: 0)
             engine.bypass = false
             // Hot swap of the last slot while the others stay.
             let replacement = try makeGainEQ(0)
             let released = engine.setRenderBlock(replacement.renderBlock, forSlot: 2, maximumFrames: LoadedPlugin.maxFrames)
-            T.expect(released, "cambio en caliente de la ranura 3: el plugin anterior se puede liberar")
-            measured("ranura 3 sustituida por 0 dB", expectDB: 3)
-            T.expect(engine.readStats().renderErrors == 0, "0 errores de render en toda la prueba de cadena")
+            T.expect(released, "hot swap of slot 3: the previous plugin can be released")
+            measured("slot 3 replaced with 0 dB", expectDB: 3)
+            T.expect(engine.readStats().renderErrors == 0, "0 render errors in the whole chain test")
             T.expect(engine.setRenderBlock(replacement.renderBlock, forSlot: 7, maximumFrames: 512) && !engine.bypass(forSlot: 7),
-                     "ranura fuera de rango: se ignora sin fallar")
+                     "out-of-range slot: ignored without failing")
             for slot in 0..<UInt(SFX_PLUGIN_SLOTS) { _ = engine.setRenderBlock(nil, forSlot: slot, maximumFrames: 0) }
-            measured("cadena vacía", expectDB: 0)
+            measured("empty chain", expectDB: 0)
             (plugins + [replacement]).forEach { $0.unprepare() }
         } catch {
-            T.expect(false, "cadena: \(error.localizedDescription)")
+            T.expect(false, "chain: \(error.localizedDescription)")
         }
     }
 
     static func slotMoveTest() {
-        print("\n[mover un plugin de ranura (AUNBandEQ +6 y -2 dB)]")
+        print("\n[moving a plugin between slots (AUNBandEQ +6 and -2 dB)]")
         do {
             let a = try makeGainEQ(6), b = try makeGainEQ(-2)
             guard let engine = SelfTest.makeTestEngine() else { T.expect(false, "engine"); return }
@@ -175,17 +175,17 @@ enum PluginSelfTest {
             }
             engine.swapSlots(0, 2, blocks: (a.renderBlock, b.renderBlock), bypass: (false, true),
                              maximumFrames: LoadedPlugin.maxFrames)
-            T.expect(engine.bypass(forSlot: 0) && !engine.bypass(forSlot: 2), "el bypass viaja con cada plugin")
-            T.expect(abs(gainDB() - 6) < 0.3, String(format: "tras el cambio suena +6 dB (%.2f): ninguno duplicado", gainDB()))
+            T.expect(engine.bypass(forSlot: 0) && !engine.bypass(forSlot: 2), "bypass travels with each plugin")
+            T.expect(abs(gainDB() - 6) < 0.3, String(format: "after the move it sounds +6 dB (%.2f): none duplicated", gainDB()))
             engine.setBypass(false, forSlot: 0)
-            T.expect(abs(gainDB() - 4) < 0.3, String(format: "los dos activos: +4 dB (%.2f)", gainDB()))
+            T.expect(abs(gainDB() - 4) < 0.3, String(format: "both active: +4 dB (%.2f)", gainDB()))
             engine.swapSlots(0, 1, blocks: (b.renderBlock, nil), bypass: (false, false), maximumFrames: LoadedPlugin.maxFrames)
-            T.expect(abs(gainDB() - 4) < 0.3, String(format: "a una ranura vacía: sigue +4 dB (%.2f)", gainDB()))
-            T.expect(engine.readStats().renderErrors == 0, "0 errores de render")
+            T.expect(abs(gainDB() - 4) < 0.3, String(format: "to an empty slot: still +4 dB (%.2f)", gainDB()))
+            T.expect(engine.readStats().renderErrors == 0, "0 render errors")
             for slot in 0..<UInt(SFX_PLUGIN_SLOTS) { _ = engine.setRenderBlock(nil, forSlot: slot, maximumFrames: 0) }
             [a, b].forEach { $0.unprepare() }
         } catch {
-            T.expect(false, "mover: \(error.localizedDescription)")
+            T.expect(false, "move: \(error.localizedDescription)")
         }
     }
 
@@ -198,31 +198,31 @@ enum PluginSelfTest {
         do {
             plugin = try LoadedPlugin.instantiateSync(info.ref)
         } catch {
-            T.expect(false, "instanciar: \(error.localizedDescription)")
+            T.expect(false, "instantiate: \(error.localizedDescription)")
             return
         }
-        T.expect(true, String(format: "instanciado en %.2f s (%@)", Date().timeIntervalSince(started), String(describing: type(of: plugin.au))))
+        T.expect(true, String(format: "instantiated in %.2f s (%@)", Date().timeIntervalSince(started), String(describing: type(of: plugin.au))))
 
         do {
             try plugin.prepare(sampleRate: 48000)
-            T.expect(true, "estéreo Float32 a 48 kHz aceptado, maxFrames \(plugin.au.maximumFramesToRender)")
+            T.expect(true, "Float32 stereo at 48 kHz accepted, maxFrames \(plugin.au.maximumFramesToRender)")
         } catch {
-            T.expect(false, "preparar: \(error.localizedDescription)")
+            T.expect(false, "prepare: \(error.localizedDescription)")
             return
         }
-        T.expect(true, String(format: "latencia del plugin: %.2f ms", plugin.latencySeconds * 1000))
+        T.expect(true, String(format: "plugin latency: %.2f ms", plugin.latencySeconds * 1000))
 
         guard let engine = SelfTest.makeTestEngine(), let render = plugin.renderBlock else { T.expect(false, "engine"); return }
         _ = engine.setRenderBlock(render, maximumFrames: LoadedPlugin.maxFrames)
         let s = sine(0.1, 1000)
         let out = pump(engine, cycles: 60, frames: 512, signal: { ch, i in ch < 2 ? s(i) : 0.2 })
         let stats = engine.readStats()
-        print("       diag: errores \(stats.renderErrors) último \(CoreAudioError.describe(stats.lastRenderError)) pulls \(stats.pullCalls) ciclos \(stats.cycles)")
+        print("       diag: errors \(stats.renderErrors) last \(CoreAudioError.describe(stats.lastRenderError)) pulls \(stats.pullCalls) cycles \(stats.cycles)")
         let pL = peak(out, channel: 0), pR = peak(out, channel: 1)
-        T.expect(stats.renderErrors == 0, "60 ciclos de render sin errores")
-        T.expect(allFinite(out), "salida sin NaN/Inf")
-        T.expect(pL > 0.001 && pR > 0.001, String(format: "hay señal a la salida (picos %.4f / %.4f con entrada 0.1)", pL, pR))
-        T.expect(out.get(buffer: 0, channel: 3, frame: 100) == 0.2, "canales 3-6 intactos")
+        T.expect(stats.renderErrors == 0, "60 render cycles without errors")
+        T.expect(allFinite(out), "output without NaN/Inf")
+        T.expect(pL > 0.001 && pR > 0.001, String(format: "signal at the output (peaks %.4f / %.4f with input 0.1)", pL, pR))
+        T.expect(out.get(buffer: 0, channel: 3, frame: 100) == 0.2, "channels 3-6 untouched")
 
         // Sample-rate change: deallocate → reformat → allocate.
         _ = engine.setRenderBlock(nil, maximumFrames: 0)
@@ -230,12 +230,12 @@ enum PluginSelfTest {
             try plugin.prepare(sampleRate: 44100)
             _ = engine.setRenderBlock(plugin.renderBlock, maximumFrames: LoadedPlugin.maxFrames)
             pump(engine, cycles: 10, frames: 512, signal: { ch, i in ch < 2 ? s(i) : 0 })
-            T.expect(engine.readStats().renderErrors == 0, "cambio a 44,1 kHz y render sin errores")
+            T.expect(engine.readStats().renderErrors == 0, "switch to 44.1 kHz and render without errors")
             _ = engine.setRenderBlock(nil, maximumFrames: 0)
             try plugin.prepare(sampleRate: 96000)
-            T.expect(true, "cambio a 96 kHz aceptado")
+            T.expect(true, "switch to 96 kHz accepted")
         } catch {
-            T.expect(false, "cambio de sample rate: \(error.localizedDescription)")
+            T.expect(false, "sample rate change: \(error.localizedDescription)")
         }
 
         stateRoundTrip(plugin)
@@ -247,23 +247,23 @@ enum PluginSelfTest {
         guard let parameter = plugin.au.parameterTree?.allParameters.first(where: {
             $0.flags.contains(.flag_IsWritable) && $0.maxValue > $0.minValue && $0.unit != .boolean && $0.unit != .indexed
         }) else {
-            T.expect(plugin.stateData() != nil, "fullState serializable (sin parámetros continuos para comparar)")
+            T.expect(plugin.stateData() != nil, "fullState serializable (no continuous parameters to compare)")
             return
         }
         let target = parameter.minValue + 0.37 * (parameter.maxValue - parameter.minValue)
         parameter.value = target
         let readBack = parameter.value
         guard let data = plugin.stateData() else { T.expect(false, "fullState serializable"); return }
-        T.expect(true, "fullState serializado a plist binario (\(data.count) bytes)")
+        T.expect(true, "fullState serialized to a binary plist (\(data.count) bytes)")
         do {
             let copy = try LoadedPlugin.instantiateSync(plugin.ref)
             let before = copy.au.parameterTree?.parameter(withAddress: parameter.address)?.value ?? .nan
             try copy.restore(stateData: data)
             let after = copy.au.parameterTree?.parameter(withAddress: parameter.address)?.value ?? .nan
             T.expect(abs(after - readBack) <= max(abs(readBack) * 0.001, 0.001),
-                     "restaurar estado en otra instancia: «\(parameter.displayName)» \(before) → \(after) (guardado \(readBack))")
+                     "restore state in another instance: “\(parameter.displayName)” \(before) → \(after) (saved \(readBack))")
         } catch {
-            T.expect(false, "restaurar estado: \(error.localizedDescription)")
+            T.expect(false, "restore state: \(error.localizedDescription)")
         }
     }
 
@@ -275,18 +275,18 @@ enum PluginSelfTest {
         switch result {
         case .some(.some(let vc)):
             let size = vc.preferredContentSize.width > 10 ? vc.preferredContentSize : vc.view.frame.size
-            T.expect(size.width > 10 && size.height > 10, "interfaz del plugin disponible (\(Int(size.width))×\(Int(size.height)))")
+            T.expect(size.width > 10 && size.height > 10, "plugin interface available (\(Int(size.width))×\(Int(size.height)))")
         case .some(.none):
-            T.expect(false, "el plugin no devolvió interfaz")
+            T.expect(false, "the plugin returned no interface")
         case .none:
-            T.expect(false, "requestViewController no respondió en 15 s")
+            T.expect(false, "requestViewController did not respond within 15 s")
         }
     }
 
     // MARK: Hot swap while "running"
 
     static func swapTest(from a: PluginInfo, to b: PluginInfo) {
-        print("\n[cambio de plugin en caliente: \(a.name) → \(b.name)]")
+        print("\n[hot plugin swap: \(a.name) → \(b.name)]")
         do {
             let pa = try LoadedPlugin.instantiateSync(a.ref)
             let pb = try LoadedPlugin.instantiateSync(b.ref)
@@ -299,7 +299,7 @@ enum PluginSelfTest {
             _ = engine.setRenderBlock(pb.renderBlock, maximumFrames: LoadedPlugin.maxFrames)
             pa.unprepare()   // safe: engine no longer references A
             let out = pump(engine, cycles: 20, frames: 512, signal: { _, i in s(i) })
-            T.expect(engine.readStats().renderErrors == 0 && allFinite(out), "intercambio sin errores y salida válida")
+            T.expect(engine.readStats().renderErrors == 0 && allFinite(out), "swap without errors and valid output")
             _ = engine.setRenderBlock(nil, maximumFrames: 0)
             pb.unprepare()
         } catch {

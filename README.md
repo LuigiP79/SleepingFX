@@ -313,8 +313,8 @@ To check that everything works without touching the audio hardware:
 build/release/SleepingFX.app/Contents/MacOS/SleepingFX --selftest --plugins
 ```
 
-How it works inside, the debugging options and the test tools are described (in Spanish) in
-[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+How it works inside, the debugging options and the test tools are described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## License
 

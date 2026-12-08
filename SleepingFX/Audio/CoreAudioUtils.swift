@@ -217,7 +217,7 @@ final class PropertyListener {
         let status = AudioObjectAddPropertyListenerBlock(object, &addr, queue, block)
         registered = status == noErr
         if !registered {
-            Log.warn("No se pudo registrar listener \(CA.fourCC(selector)) en \(object): \(CoreAudioError.describe(status))")
+            Log.warn("Could not add listener \(CA.fourCC(selector)) on \(object): \(CoreAudioError.describe(status))")
         }
     }
 

@@ -6,7 +6,7 @@ body:
     attributes:
       value: English or Spanish, either is fine. · Puedes escribir en inglés o en español.
   - type: textarea
-    id: que-pasa
+    id: what-happens
     attributes:
       label: What happens · Qué pasa
       description: What you did, what you expected and what happened. · Qué hiciste, qué esperabas y qué ocurrió.
@@ -26,7 +26,7 @@ body:
       description: Menu → About SleepingFX · Menú → Acerca de SleepingFX
       placeholder: "1.1.0"
   - type: input
-    id: salida
+    id: output
     attributes:
       label: Audio output · Salida de audio
       description: The output being processed, and its sample rate if you know it. · La salida que estás procesando, y su frecuencia de muestreo si la sabes.
@@ -36,7 +36,7 @@ body:
       label: Plugins in the chain · Plugins en la cadena
       placeholder: "1: …, 2: …, 3: —"
   - type: textarea
-    id: registro
+    id: log
     attributes:
       label: Log · Registro
       description: Menu → Help → Show Log…. Paste the last lines (check there is nothing you don't want to publish). · Menú → Ayuda → Mostrar registro…. Pega las últimas líneas (revisa que no haya nada que no quieras publicar).

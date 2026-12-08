@@ -50,7 +50,7 @@ final class AppModel: ObservableObject {
         didSet {
             guard enabled != oldValue else { return }
             Settings.shared.enabled = enabled
-            Log.info("Procesamiento \(enabled ? "activado" : "desactivado") por el usuario")
+            Log.info("Processing turned \(enabled ? "on" : "off") by the user")
             requestReconcile()
         }
     }
@@ -61,7 +61,7 @@ final class AppModel: ObservableObject {
             Settings.shared.bypass = bypass
             session?.engine?.bypass = bypass
             updateLatency()
-            Log.info("Bypass de toda la cadena \(bypass ? "activado" : "desactivado")")
+            Log.info("Whole-chain bypass \(bypass ? "on" : "off")")
         }
     }
 
@@ -72,7 +72,7 @@ final class AppModel: ObservableObject {
             Settings.shared.chainPerOutput = chainPerOutput
             // The chain loaded now belongs to the current output, if it is processed.
             chainOwner = chainPerOutput ? defaultOutput.flatMap { device in processedDevices.first { $0.matches(device) } } : nil
-            Log.info("Una cadena por salida: \(chainPerOutput ? "sí" : "no")")
+            Log.info("One chain per output: \(chainPerOutput ? "yes" : "no")")
         }
     }
 
@@ -104,7 +104,7 @@ final class AppModel: ObservableObject {
         didSet {
             guard clipWarning != oldValue else { return }
             Settings.shared.clipWarning = clipWarning
-            Log.info("Aviso de clipping en el icono: \(clipWarning ? "sí" : "no")")
+            Log.info("Clipping warning on the icon: \(clipWarning ? "yes" : "no")")
         }
     }
 
@@ -119,7 +119,7 @@ final class AppModel: ObservableObject {
         didSet {
             guard bufferFrames != oldValue else { return }
             Settings.shared.bufferFrames = bufferFrames
-            Log.info("Buffer: \(bufferFrames) muestras")
+            Log.info("Buffer: \(bufferFrames) samples")
             requestReconcile()
         }
     }
@@ -132,9 +132,9 @@ final class AppModel: ObservableObject {
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
             try LoginItem.set(enabled)
-            Log.info("Abrir al iniciar sesión: \(enabled ? "sí" : "no") (estado \(LoginItem.status.rawValue))")
+            Log.info("Open at login: \(enabled ? "yes" : "no") (status \(LoginItem.status.rawValue))")
         } catch {
-            Log.error("Abrir al iniciar sesión: \(error.localizedDescription)")
+            Log.error("Open at login: \(error.localizedDescription)")
         }
         launchAtLogin = LoginItem.isEnabled
         launchAtLoginNeedsApproval = LoginItem.needsApproval
@@ -185,7 +185,7 @@ final class AppModel: ObservableObject {
     // MARK: Lifecycle
 
     func start() {
-        Log.info("SleepingFX \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") arrancado (pid \(getpid()))")
+        Log.info("SleepingFX \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") started (pid \(getpid()))")
         statsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.periodicStatus() }
         }
@@ -211,7 +211,7 @@ final class AppModel: ObservableObject {
             guard let saved else { continue }
             if unclean >= 2 {
                 slots[slot].status = L("Not loaded: SleepingFX quit unexpectedly %@ times. Use “Rescan and Reload Plugins” or choose it again.", String(unclean))
-                Log.warn("Plugin «\(saved.name)» (ranura \(slot + 1)) no cargado tras \(unclean) cierres inesperados")
+                Log.warn("Plugin “\(saved.name)” (slot \(slot + 1)) not loaded after \(unclean) unexpected quits")
             } else {
                 enqueue { [weak self] in await self?.loadPlugin(saved, slot: slot) }
             }
@@ -227,7 +227,7 @@ final class AppModel: ObservableObject {
         Settings.shared.welcomeShown = true
         let configured = !processedDevices.isEmpty && slots.contains { $0.ref != nil }
         guard !configured else { return }
-        Log.info("Primer arranque: ventana de bienvenida")
+        Log.info("First launch: welcome window")
         DispatchQueue.main.async { WelcomeWindowController.show() }
     }
 
@@ -265,13 +265,13 @@ final class AppModel: ObservableObject {
             engineQueue.async { s.stop(); done.signal() }
             if done.wait(timeout: .now() + 3) == .timedOut {
                 stopped = false
-                Log.error("Core Audio no respondió al cerrar")
+                Log.error("Core Audio did not respond on quit")
             }
         }
         for window in pluginWindows { window?.tearDown() }
         if stopped { for plugin in plugins { plugin?.unprepare() } }
         Settings.shared.uncleanExits = 0
-        Log.info("SleepingFX cerrado")
+        Log.info("SleepingFX quit")
     }
 
     // MARK: Serialised operations
@@ -300,14 +300,14 @@ final class AppModel: ObservableObject {
                 if gate.claim() {
                     continuation.resume(with: result)
                 } else {
-                    Log.warn("Una operación de Core Audio terminó después de abandonarla; deshaciéndola")
+                    Log.warn("A Core Audio operation finished after it was abandoned; undoing it")
                     if case .success(let value) = result { onLate?(value) }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 guard gate.claim() else { return }
                 MainActor.assumeIsolated {
-                    Log.error("Core Audio no responde (> \(Int(timeout)) s); se abandona la operación")
+                    Log.error("Core Audio is not responding (> \(Int(timeout)) s); abandoning the operation")
                     self?.engineQueue = DispatchQueue(label: "com.sleepingfx.engine.\(UUID().uuidString)", qos: .userInitiated)
                 }
                 continuation.resume(throwing: EngineQueueTimeout())
@@ -327,7 +327,7 @@ final class AppModel: ObservableObject {
 
     /// Coalesces bursts of Core Audio notifications (a device change fires several).
     private func scheduleReconcile(_ reason: String) {
-        Log.debug("cambio: \(reason)")
+        Log.debug("change: \(reason)")
         debounceItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.requestReconcile() }
@@ -352,7 +352,7 @@ final class AppModel: ObservableObject {
         // First launch: nothing is processed until the user picks an output in the menu.
         processedDevices = []
         Settings.shared.processedDevices = processedDevices
-        Log.info("Primer arranque: ningún dispositivo procesado todavía")
+        Log.info("First launch: no processed devices yet")
     }
 
     func isProcessed(_ device: AudioDevice) -> Bool {
@@ -362,10 +362,10 @@ final class AppModel: ObservableObject {
     func toggleProcessed(_ device: AudioDevice) {
         if isProcessed(device) {
             processedDevices.removeAll { $0.matches(device) }
-            Log.info("«\(device.name)» quitado de la lista")
+            Log.info("“\(device.name)” removed from the list")
         } else {
             processedDevices.append(DeviceRef(device))
-            Log.info("«\(device.name)» añadido a la lista")
+            Log.info("“\(device.name)” added to the list")
         }
         Settings.shared.processedDevices = processedDevices
         requestReconcile()
@@ -374,7 +374,7 @@ final class AppModel: ObservableObject {
     func removeProcessed(_ ref: DeviceRef) {
         processedDevices.removeAll { $0 == ref }
         Settings.shared.processedDevices = processedDevices
-        Log.info("«\(ref.name)» quitado de la lista")
+        Log.info("“\(ref.name)” removed from the list")
         requestReconcile()
     }
 
@@ -387,10 +387,10 @@ final class AppModel: ObservableObject {
         let system = CA.systemObject
         systemListeners = [
             PropertyListener(object: system, selector: kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in
-                MainActor.assumeIsolated { self?.scheduleReconcile("salida por defecto") }
+                MainActor.assumeIsolated { self?.scheduleReconcile("default output") }
             },
             PropertyListener(object: system, selector: kAudioHardwarePropertyDevices) { [weak self] in
-                MainActor.assumeIsolated { self?.scheduleReconcile("lista de dispositivos") }
+                MainActor.assumeIsolated { self?.scheduleReconcile("device list") }
             },
         ]
     }
@@ -403,9 +403,9 @@ final class AppModel: ObservableObject {
         guard let id = defaultOutput?.id else { return }
         let selectors: [(AudioObjectPropertySelector, AudioObjectPropertyScope, String)] = [
             (kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, "sample rate"),
-            (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput, "configuración de streams"),
-            (kAudioDevicePropertyPreferredChannelsForStereo, kAudioObjectPropertyScopeOutput, "par estéreo"),
-            (kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, "dispositivo desconectado"),
+            (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput, "stream configuration"),
+            (kAudioDevicePropertyPreferredChannelsForStereo, kAudioObjectPropertyScopeOutput, "stereo pair"),
+            (kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, "device disconnected"),
         ]
         deviceListeners = selectors.compactMap { selector, scope, reason in
             guard CA.has(id, selector, scope) else { return nil }
@@ -421,7 +421,7 @@ final class AppModel: ObservableObject {
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    Log.info("El sistema va a dormir: deteniendo")
+                    Log.info("System going to sleep: stopping")
                     self.suspended = true
                     self.savePluginStates()
                     self.requestReconcile()
@@ -429,7 +429,7 @@ final class AppModel: ObservableObject {
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    Log.info("El sistema ha despertado")
+                    Log.info("System woke up")
                     // Give USB audio interfaces a moment to come back.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                         MainActor.assumeIsolated {
@@ -473,8 +473,8 @@ final class AppModel: ObservableObject {
         if let session, session.config == desired, !forceRebuild { return }
         if session == nil, let desired, desired == lastFailedConfig, !forceRebuild { return }
         if session != nil || desired != nil {
-            Log.info("Reconciliar: \(session.map { "\($0.config.deviceName) @\($0.config.sampleRate)" } ?? "sin sesión") → " +
-                     "\(desired.map { "\($0.deviceName) @\($0.sampleRate)" } ?? "sin sesión")\(forceRebuild ? " (forzado)" : "")")
+            Log.info("Reconcile: \(session.map { "\($0.config.deviceName) @\($0.config.sampleRate)" } ?? "no session") → " +
+                     "\(desired.map { "\($0.deviceName) @\($0.sampleRate)" } ?? "no session")\(forceRebuild ? " (forced)" : "")")
         }
         // A real change (not the retry timer re-trying the same configuration) gets a fresh
         // retry budget.
@@ -502,9 +502,9 @@ final class AppModel: ObservableObject {
         totalLatencyMs = nil
         do {
             try await onEngineQueue(timeout: 8) { old.stop() }
-            Log.info("Sesión detenida (\(old.config.deviceName))")
+            Log.info("Session stopped (\(old.config.deviceName))")
         } catch {
-            Log.error("Detener la sesión: \(error.localizedDescription)")
+            Log.error("Stop session: \(error.localizedDescription)")
         }
     }
 
@@ -520,8 +520,8 @@ final class AppModel: ObservableObject {
             session = CaptureSession(config: config)
             state = .processing
             sessionInfo = L("SIMULATED · %@", Self.formatRate(config.sampleRate))
-            Log.info("SIMULADO: procesaría \(config.deviceName) a \(config.sampleRate) Hz, layout \(config.outputLayout), " +
-                     "estéreo \(config.stereoPair), cadena \(chainDescription(chain))")
+            Log.info("DRY RUN: would process \(config.deviceName) at \(config.sampleRate) Hz, layout \(config.outputLayout), " +
+                     "stereo \(config.stereoPair), chain \(chainDescription(chain))")
             return
         }
         let newSession = CaptureSession(config: config)
@@ -537,7 +537,7 @@ final class AppModel: ObservableObject {
             lastMismatches = 0
             sessionInfo = L("%@ · buffer %@", Self.formatRate(config.sampleRate), String(newSession.actualBufferFrames))
             updateLatency()
-            Log.info("Procesando \(config.deviceName) a \(config.sampleRate) Hz, cadena \(chainDescription(chain))")
+            Log.info("Processing \(config.deviceName) at \(config.sampleRate) Hz, chain \(chainDescription(chain))")
         } catch {
             // After a timeout the start may still be running on the abandoned queue; its
             // `onLate` handler stops it. Otherwise clean up whatever was half-built.
@@ -552,7 +552,7 @@ final class AppModel: ObservableObject {
     private func startFailed(_ config: SessionConfig, message: String) {
         startFailures += 1
         lastFailedConfig = config
-        Log.error("No se pudo arrancar en \(config.deviceName) (intento \(startFailures)): \(message)")
+        Log.error("Could not start on \(config.deviceName) (attempt \(startFailures)): \(message)")
         guard startFailures <= 5 else {
             state = .error(message)
             return
@@ -579,11 +579,11 @@ final class AppModel: ObservableObject {
         guard stalledChecks >= 2 || newMismatches > 50 else { return }
 
         stalledChecks = 0
-        let reason = newMismatches > 50 ? "formato de buffers inesperado" : "el IOProc dejó de ejecutarse"
+        let reason = newMismatches > 50 ? "unexpected buffer format" : "the IOProc stopped running"
         let now = Date()
         watchdogRebuilds = watchdogRebuilds.filter { now.timeIntervalSince($0) < 120 }
         guard watchdogRebuilds.count < 5 else {
-            Log.error("Watchdog: \(reason); demasiados reinicios, se detiene")
+            Log.error("Watchdog: \(reason); too many restarts, stopping")
             enqueue { [weak self] in
                 await self?.stopSession()
                 self?.state = .error(L("The device stopped responding"))
@@ -591,7 +591,7 @@ final class AppModel: ObservableObject {
             return
         }
         watchdogRebuilds.append(now)
-        Log.warn("Watchdog: \(reason); reconstruyendo")
+        Log.warn("Watchdog: \(reason); rebuilding")
         forceRebuild = true
         requestReconcile()
     }
@@ -604,7 +604,7 @@ final class AppModel: ObservableObject {
             let groups = PluginCatalog.grouped(plugins)
             await MainActor.run {
                 AppModel.shared.pluginGroups = groups
-                Log.info("Catálogo: \(plugins.count) efectos")
+                Log.info("Catalog: \(plugins.count) effects")
             }
         }
     }
@@ -633,9 +633,9 @@ final class AppModel: ObservableObject {
         let parts = (0..<Self.slotCount).compactMap { slot -> String? in
             guard let plugin = plugins[slot] else { return nil }
             let ready = slot < chain.renderBlocks.count && chain.renderBlocks[slot] != nil
-            return "\(slot + 1):\(plugin.ref.name)\(ready ? "" : " (sin preparar)")\(slots[slot].bypassed ? " (bypass)" : "")"
+            return "\(slot + 1):\(plugin.ref.name)\(ready ? "" : " (not prepared)")\(slots[slot].bypassed ? " (bypass)" : "")"
         }
-        return parts.isEmpty ? "vacía" : parts.joined(separator: " → ") + (chain.bypassAll ? " [bypass total]" : "")
+        return parts.isEmpty ? "empty" : parts.joined(separator: " → ") + (chain.bypassAll ? " [whole-chain bypass]" : "")
     }
 
     /// Choose a plugin for a slot from the menu (nil = empty the slot).
@@ -652,7 +652,7 @@ final class AppModel: ObservableObject {
                 self.slots[slot].status = nil
                 self.persistSelection()
                 self.setSlotBypass(slot, false)   // a plugin chosen later starts active
-                Log.info("Ranura \(slot + 1) vacía")
+                Log.info("Slot \(slot + 1) empty")
             }
         }
     }
@@ -660,7 +660,7 @@ final class AppModel: ObservableObject {
     /// Re-reads the installed plugins and reloads every slot with a fresh instance (keeping
     /// its settings). Use after installing a plugin, or if one stops responding properly.
     func rescanPlugins() {
-        Log.info("Reescaneando y recargando plugins")
+        Log.info("Rescanning and reloading plugins")
         reloadCatalog()
         Settings.shared.uncleanExits = 0
         savePluginStates()
@@ -681,7 +681,7 @@ final class AppModel: ObservableObject {
         slots[slot].loading = true
         defer { slots[slot].loading = false }
         slots[slot].status = nil
-        Log.info("Cargando plugin «\(ref.name)» en la ranura \(slot + 1) (\(ref.key))")
+        Log.info("Loading plugin “\(ref.name)” in slot \(slot + 1) (\(ref.key))")
         let new: LoadedPlugin
         do {
             new = try await LoadedPlugin.instantiate(ref)
@@ -694,9 +694,9 @@ final class AppModel: ObservableObject {
         if let data = PluginStateStore.load(ref, slot: slot) {
             do {
                 try new.restore(stateData: data)
-                Log.info("Estado de «\(ref.name)» restaurado (\(data.count) bytes)")
+                Log.info("State of “\(ref.name)” restored (\(data.count) bytes)")
             } catch {
-                Log.warn("No se pudo restaurar el estado de «\(ref.name)»: \(error.localizedDescription)")
+                Log.warn("Could not restore the state of “\(ref.name)”: \(error.localizedDescription)")
             }
         }
 
@@ -724,7 +724,7 @@ final class AppModel: ObservableObject {
         Settings.shared.uncleanExits = min(Settings.shared.uncleanExits, 1)
         if let old { retire(old, slot: slot, releasable: oldIsReleasable) }
         updateLatency()
-        Log.info("Ranura \(slot + 1): «\(ref.name)», latencia \(String(format: "%.2f", new.latencySeconds * 1000)) ms")
+        Log.info("Slot \(slot + 1): “\(ref.name)”, latency \(String(format: "%.2f", new.latencySeconds * 1000)) ms")
         if wasWindowOpen { openPluginWindow(slot: slot) }
     }
 
@@ -788,7 +788,7 @@ final class AppModel: ObservableObject {
         if windowA { openPluginWindow(slot: b) }
         if windowB { openPluginWindow(slot: a) }
         updateLatency()
-        Log.info("Ranuras \(a + 1) y \(b + 1) intercambiadas: \(slots.map { $0.ref?.name ?? "-" })")
+        Log.info("Slots \(a + 1) and \(b + 1) swapped: \(slots.map { $0.ref?.name ?? "-" })")
     }
 
     // MARK: Presets
@@ -805,24 +805,24 @@ final class AppModel: ObservableObject {
     func savePreset(named name: String) throws {
         try ChainStore.presets.save(currentChain(), as: name)
         presetNames = ChainStore.presets.names()
-        Log.info("Preset «\(name)» guardado")
+        Log.info("Preset “\(name)” saved")
     }
 
     func loadPreset(named name: String) {
         guard let snapshot = ChainStore.presets.load(name) else {
-            Log.error("No se pudo leer el preset «\(name)»")
+            Log.error("Could not read preset “\(name)”")
             return
         }
-        Log.info("Cargando el preset «\(name)»")
+        Log.info("Loading preset “\(name)”")
         enqueue { [weak self] in await self?.applyChain(snapshot) }
     }
 
     func deletePreset(named name: String) {
         do {
             try ChainStore.presets.delete(name)
-            Log.info("Preset «\(name)» a la Papelera")
+            Log.info("Preset “\(name)” moved to the Trash")
         } catch {
-            Log.error("No se pudo borrar el preset «\(name)»: \(error.localizedDescription)")
+            Log.error("Could not delete preset “\(name)”: \(error.localizedDescription)")
         }
         presetNames = ChainStore.presets.names()
     }
@@ -839,7 +839,7 @@ final class AppModel: ObservableObject {
                             try plugin.restore(stateData: data)
                             PluginStateStore.save(plugin, slot: slot, force: true)
                         } catch {
-                            Log.warn("Estado de «\(ref.name)» no aplicado: \(error.localizedDescription)")
+                            Log.warn("State of “\(ref.name)” not applied: \(error.localizedDescription)")
                         }
                     }
                 } else {
@@ -873,11 +873,11 @@ final class AppModel: ObservableObject {
             do {
                 try ChainStore.outputs.save(currentChain(), as: owner.storageKey)
             } catch {
-                Log.error("No se pudo guardar la cadena de «\(owner.name)»: \(error.localizedDescription)")
+                Log.error("Could not save the chain of “\(owner.name)”: \(error.localizedDescription)")
             }
         }
         if let stored = ChainStore.outputs.load(arriving.storageKey) {
-            Log.info("Cadena de «\(arriving.name)»")
+            Log.info("Chain of “\(arriving.name)”")
             await applyChain(stored)
         }
         chainOwner = arriving
@@ -889,7 +889,7 @@ final class AppModel: ObservableObject {
         session?.engine?.setBypass(bypassed, forSlot: UInt(slot))
         Settings.shared.slotBypass = slots.map(\.bypassed)
         updateLatency()
-        Log.info("Bypass de la ranura \(slot + 1) \(bypassed ? "activado" : "desactivado")")
+        Log.info("Slot \(slot + 1) bypass \(bypassed ? "on" : "off")")
     }
 
     func openPluginWindow(slot: Int) {
@@ -924,7 +924,7 @@ final class AppModel: ObservableObject {
     // MARK: Shortcuts
 
     func perform(_ action: HotKeyAction) {
-        Log.info("Atajo: \(action.title)")
+        Log.info("Shortcut: \(action.title)")
         switch action {
         case .toggleProcessing:
             enabled.toggle()
@@ -987,7 +987,7 @@ final class AppModel: ObservableObject {
             return true
         case .denied:
             state = .waitingForPermission
-            Log.warn("Permiso de captura de audio denegado")
+            Log.warn("Audio capture permission denied")
             return false
         case .unknown:
             state = .waitingForPermission
@@ -1000,13 +1000,13 @@ final class AppModel: ObservableObject {
     private func askForCapturePermission() {
         guard !permissionRequestInFlight else { return }
         permissionRequestInFlight = true
-        Log.info("Solicitando permiso de captura de audio")
+        Log.info("Requesting audio capture permission")
         CapturePermission.request { [weak self] granted in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.permissionRequestInFlight = false
                 self.permission = CapturePermission.current
-                Log.info("Permiso de captura: \(granted ? "concedido" : "denegado")")
+                Log.info("Capture permission: \(granted ? "granted" : "denied")")
                 if granted { self.requestReconcile() }
             }
         }
@@ -1062,7 +1062,7 @@ final class AppModel: ObservableObject {
         // Permission granted from System Settings (no callback for that): start right away.
         if state == .waitingForPermission, !Settings.shared.debugDryRun, CapturePermission.current == .authorized {
             permission = .authorized
-            Log.info("Permiso de captura concedido")
+            Log.info("Capture permission granted")
             requestReconcile()
         }
         if abs(activeChainLatencyMs - pluginLatencyMs) > 0.01 { updateLatency() }
@@ -1071,9 +1071,9 @@ final class AppModel: ObservableObject {
         watchdog(s)
         checkClipping(s)
         func db(_ x: Float) -> String { x > 0 ? String(format: "%.1f", 20 * log10(x)) : "-inf" }
-        Log.debug("stats: ciclos \(s.cycles) frames \(s.lastFrameCount) in \(db(s.inputPeakL))/\(db(s.inputPeakR)) dB " +
-                  "out \(db(s.outputPeakL))/\(db(s.outputPeakR)) dB errores \(s.renderErrors) " +
-                  "(último \(s.lastRenderError)) desajustes \(s.layoutMismatches)")
+        Log.debug("stats: cycles \(s.cycles) frames \(s.lastFrameCount) in \(db(s.inputPeakL))/\(db(s.inputPeakR)) dB " +
+                  "out \(db(s.outputPeakL))/\(db(s.outputPeakR)) dB errors \(s.renderErrors) " +
+                  "(last \(s.lastRenderError)) mismatches \(s.layoutMismatches)")
     }
 
     func checkClipping(_ s: SFXEngineStats) {
@@ -1084,9 +1084,9 @@ final class AppModel: ObservableObject {
             clipHold = 2
             if lastClipLog.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
                 lastClipLog = now
-                Log.warn(String(format: "Por encima de 0 dBFS: salida %+.1f dB, entrada %+.1f dB (%@)",
+                Log.warn(String(format: "Over 0 dBFS: output %+.1f dB, input %+.1f dB (%@)",
                                 clip.peakDB, 20 * log10(Double(max(s.inputPeakL, s.inputPeakR, 1e-9))),
-                                clip.inSource ? "ya venía así" : "lo suben los plugins"))
+                                clip.inSource ? "already in the original sound" : "raised by the plugins"))
             }
         } else if clipHold > 0 {
             clipHold -= 1
@@ -1106,14 +1106,14 @@ final class AppModel: ObservableObject {
     }
 
     func logFullStatus() {
-        Log.info("procesados: \(processedDevices.map(\.name)) | buffer \(bufferFrames)")
-        Log.info("estado: \(statusLine) | info: \(sessionInfo ?? "-") | salida por defecto: \(defaultOutput?.name ?? "-") " +
-                 "[\(defaultOutput?.uid ?? "-")] | activado: \(enabled) | permiso: \(permission) | " +
-                 "bypass total: \(bypass) | \(latencyLine) | catálogo: \(pluginGroups.reduce(0) { $0 + $1.plugins.count })")
+        Log.info("processed: \(processedDevices.map(\.name)) | buffer \(bufferFrames)")
+        Log.info("status: \(statusLine) | info: \(sessionInfo ?? "-") | default output: \(defaultOutput?.name ?? "-") " +
+                 "[\(defaultOutput?.uid ?? "-")] | enabled: \(enabled) | permission: \(permission) | " +
+                 "whole-chain bypass: \(bypass) | \(latencyLine) | catalog: \(pluginGroups.reduce(0) { $0 + $1.plugins.count })")
         for slot in 0..<Self.slotCount {
             let s = slots[slot]
-            Log.info("ranura \(slot + 1): \(s.ref?.name ?? "vacía") | cargado: \(plugins[slot] != nil) | " +
-                     "bypass: \(s.bypassed) | ventana: \(isPluginWindowVisible(slot: slot) ? "abierta" : "cerrada")" +
+            Log.info("slot \(slot + 1): \(s.ref?.name ?? "empty") | loaded: \(plugins[slot] != nil) | " +
+                     "bypass: \(s.bypassed) | window: \(isPluginWindowVisible(slot: slot) ? "open" : "closed")" +
                      (s.status.map { " | \($0)" } ?? ""))
         }
     }

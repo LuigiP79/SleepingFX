@@ -71,7 +71,7 @@ final class PluginWindowController: NSWindowController, NSWindowDelegate {
             container.addSubview(label)
             window.contentView = container
             window.center()
-            Log.warn("«\(plugin.ref.name)» no devolvió interfaz")
+            Log.warn("“\(plugin.ref.name)” returned no interface")
             return
         }
         pluginViewController = viewController
@@ -106,7 +106,7 @@ final class PluginWindowController: NSWindowController, NSWindowDelegate {
                 self.followPluginSize()
             }
         }
-        Log.info("Interfaz de «\(plugin.ref.name)» abierta (\(Int(size.width))×\(Int(size.height)))")
+        Log.info("Interface of “\(plugin.ref.name)” opened (\(Int(size.width))×\(Int(size.height)))")
     }
 
     private static func initialSize(for viewController: NSViewController) -> NSSize {

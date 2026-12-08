@@ -28,12 +28,12 @@ enum SelfTest {
         if let dir = arguments.first(where: { $0.hasPrefix("--snapshot-ui=") })?.dropFirst(14) {
             MainActor.assumeIsolated { snapshotWindows(to: String(dir)) }
         }
-        print("\n\(passes) OK, \(failures) FALLOS")
+        print("\n\(passes) OK, \(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
     }
 
     static func expect(_ condition: Bool, _ message: String) {
-        if condition { passes += 1; print("  ok   \(message)") } else { failures += 1; print("  FALLO \(message)") }
+        if condition { passes += 1; print("  ok   \(message)") } else { failures += 1; print("  FAIL \(message)") }
     }
 
     // MARK: Routing
@@ -45,46 +45,46 @@ enum SelfTest {
             let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 6], deviceInputBufferCount: 1,
                                                tapChannels: 6, outputLayout: [6], preferredStereo: (1, 2))
             expect(r == .init(firstInputBuffer: 1, map: [0, 1, 2, 3, 4, 5], inL: 0, inR: 1, outL: 0, outR: 1),
-                   "interfaz USB (in [12,6], out [6]) → captura en buffer 1, mapa identidad, procesa 1-2: \(r)")
-        } catch { expect(false, "routing de la interfaz USB lanzó \(error)") }
+                   "USB interface (in [12,6], out [6]) → tap in buffer 1, identity map, processes 1-2: \(r)")
+        } catch { expect(false, "USB interface routing threw \(error)") }
 
         // Same device with stereo pair set to 3-4 in Audio MIDI Setup.
         do {
             let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 6], deviceInputBufferCount: 1,
                                                tapChannels: 6, outputLayout: [6], preferredStereo: (3, 4))
             expect(r.inL == 2 && r.inR == 3 && r.outL == 2 && r.outR == 3 && r.map == [0, 1, 2, 3, 4, 5],
-                   "par estéreo 3-4 → procesa canales 3-4")
-        } catch { expect(false, "routing 3-4 lanzó \(error)") }
+                   "stereo pair 3-4 → processes channels 3-4")
+        } catch { expect(false, "routing 3-4 threw \(error)") }
 
         // Output-only device (built-in speakers): no device inputs.
         do {
             let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [2], deviceInputBufferCount: 0,
                                                tapChannels: 2, outputLayout: [2], preferredStereo: (1, 2))
             expect(r == .init(firstInputBuffer: 0, map: [0, 1], inL: 0, inR: 1, outL: 0, outR: 1),
-                   "dispositivo solo-salida → captura en buffer 0")
-        } catch { expect(false, "routing solo-salida lanzó \(error)") }
+                   "output-only device → tap in buffer 0")
+        } catch { expect(false, "output-only routing threw \(error)") }
 
         // Global stereo fallback on a 6-channel device.
         do {
             let r = try CaptureSession.makeRouting(kind: .globalStereo, inputLayout: [12, 2], deviceInputBufferCount: 1,
                                                tapChannels: 2, outputLayout: [6], preferredStereo: (1, 2))
             expect(r == .init(firstInputBuffer: 1, map: [0, 1, -1, -1, -1, -1], inL: 0, inR: 1, outL: 0, outR: 1),
-                   "captura global estéreo → solo salidas 1-2")
-        } catch { expect(false, "routing global lanzó \(error)") }
+                   "global stereo tap → outputs 1-2 only")
+        } catch { expect(false, "global routing threw \(error)") }
 
         // Unexpected layout must fail instead of guessing.
         do {
             _ = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 4], deviceInputBufferCount: 1,
                                            tapChannels: 6, outputLayout: [6], preferredStereo: (1, 2))
-            expect(false, "layout incoherente debería fallar")
-        } catch { expect(true, "layout incoherente → error controlado") }
+            expect(false, "inconsistent layout should fail")
+        } catch { expect(true, "inconsistent layout → handled error") }
 
         // Out-of-range stereo preference falls back to 1-2.
         do {
             let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [2], deviceInputBufferCount: 0,
                                                tapChannels: 2, outputLayout: [2], preferredStereo: (7, 8))
-            expect(r.outL == 0 && r.outR == 1, "par estéreo fuera de rango → 1-2")
-        } catch { expect(false, "routing fuera de rango lanzó \(error)") }
+            expect(r.outL == 0 && r.outR == 1, "out-of-range stereo pair → 1-2")
+        } catch { expect(false, "out-of-range routing threw \(error)") }
     }
 
     // MARK: Engine (synthetic buffers)
@@ -146,8 +146,8 @@ enum SelfTest {
     }
 
     private static func enginePassthroughTests() {
-        print("\n[motor RT, sin plugin]")
-        guard let engine = makeTestEngine() else { expect(false, "no se pudo crear el engine"); return }
+        print("\n[RT engine, no plugin]")
+        guard let engine = makeTestEngine() else { expect(false, "could not create the engine"); return }
         let frames = 512
         let input = TestBuffers(layout: [12, 6], frames: frames, nullBuffers: [0])
         for ch in 0..<6 { input.set(buffer: 1, channel: ch) { i in Float(ch + 1) * 0.01 + Float(i) * 1e-6 } }
@@ -161,18 +161,18 @@ enum SelfTest {
                 exact = false
             }
         }
-        expect(exact, "passthrough exacto de los 6 canales con el buffer de entradas propias a NULL")
+        expect(exact, "exact passthrough of the 6 channels with the own-inputs buffer set to NULL")
         let stats = engine.readStats()
         expect(stats.layoutMismatches == 0 && stats.cycles == 1 && stats.lastFrameCount == UInt32(frames),
-               "contadores: 1 ciclo, \(frames) frames, 0 desajustes (\(stats.cycles)/\(stats.lastFrameCount)/\(stats.layoutMismatches))")
-        expect(abs(stats.inputPeakL - (0.01 + Float(frames - 1) * 1e-6)) < 1e-6, "medidor de pico de entrada")
+               "counters: 1 cycle, \(frames) frames, 0 mismatches (\(stats.cycles)/\(stats.lastFrameCount)/\(stats.layoutMismatches))")
+        expect(abs(stats.inputPeakL - (0.01 + Float(frames - 1) * 1e-6)) < 1e-6, "input peak meter")
 
         // Wrong layout → silence + mismatch counter, never garbage.
         let wrongOut = TestBuffers(layout: [2], frames: frames)
         wrongOut.fillGarbage()
         engine.processOfflineInput(input.list.unsafePointer, output: wrongOut.list.unsafeMutablePointer)
         expect(wrongOut.get(buffer: 0, channel: 0, frame: 10) == 0 && engine.readStats().layoutMismatches == 1,
-               "layout inesperado → salida en silencio y contador de desajustes")
+               "unexpected layout → silent output and mismatch counter")
 
         // Bypass with no plugin is a no-op; a cycle larger than capacity is passed through dry.
         let big = 20000
@@ -180,9 +180,9 @@ enum SelfTest {
         bigIn.set(buffer: 1, channel: 0) { _ in 0.5 }
         let bigOut = TestBuffers(layout: [6], frames: big)
         engine.processOfflineInput(bigIn.list.unsafePointer, output: bigOut.list.unsafeMutablePointer)
-        expect(bigOut.get(buffer: 0, channel: 0, frame: big - 1) == 0.5, "ciclo mayor que la capacidad → passthrough seco")
+        expect(bigOut.get(buffer: 0, channel: 0, frame: big - 1) == 0.5, "cycle larger than capacity → dry passthrough")
 
-        print("\n[aviso de clipping]")
+        print("\n[clipping warning]")
         _ = engine.readStats()
         let hot = TestBuffers(layout: [12, 6], frames: frames, nullBuffers: [0])
         hot.set(buffer: 1, channel: 0) { i in i == 100 ? -1.4 : 0.2 }
@@ -192,90 +192,90 @@ enum SelfTest {
         let st = engine.readStats()
         let clip = AppModel.clipEvent(inputPeak: max(st.inputPeakL, st.inputPeakR), outputPeak: max(st.outputPeakL, st.outputPeakR), at: Date())
         expect(st.outputPeakL == 1.4 && clip?.inSource == true && abs((clip?.peakDB ?? 0) - 2.92) < 0.01,
-               "un solo pico de -1,4 en la salida del motor → aviso de \(String(format: "%+.2f", clip?.peakDB ?? 0)) dB, ya en el origen")
-        expect(engine.readStats().outputPeakL == 0, "los picos se ponen a cero en cada lectura")
-        expect(AppModel.clipEvent(inputPeak: 0.5, outputPeak: 1.0, at: Date()) == nil, "exactamente 0 dBFS no es clipping")
-        expect(AppModel.clipEvent(inputPeak: 0.9, outputPeak: 1.2, at: Date())?.inSource == false, "entrada bajo 0 dBFS y salida encima → lo suben los plugins")
-        expect(AppModel.clipEvent(inputPeak: 2, outputPeak: .infinity, at: Date()) == nil, "un valor no finito no cuenta")
+               "a single -1.4 peak at the engine output → warning of \(String(format: "%+.2f", clip?.peakDB ?? 0)) dB, already in the source")
+        expect(engine.readStats().outputPeakL == 0, "peaks reset on every read")
+        expect(AppModel.clipEvent(inputPeak: 0.5, outputPeak: 1.0, at: Date()) == nil, "exactly 0 dBFS is not clipping")
+        expect(AppModel.clipEvent(inputPeak: 0.9, outputPeak: 1.2, at: Date())?.inSource == false, "input under 0 dBFS and output over → raised by the plugins")
+        expect(AppModel.clipEvent(inputPeak: 2, outputPeak: .infinity, at: Date()) == nil, "a non-finite value does not count")
     }
 
     // MARK: Misc
 
     private static func miscTests() {
-        print("\n[varios]")
+        print("\n[misc]")
         for name in ["waveform", "waveform.circle", "waveform.circle.fill", "exclamationmark.triangle", AppModel.clipSymbol] {
-            expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "símbolo «\(name)» existe")
+            expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "symbol “\(name)” exists")
         }
         let usb = AudioDevice(id: 1, uid: "AppleUSBAudioEngine:Maker:USB Interface:110000:1,2", name: "USB Interface",
                               modelUID: "USBIF:1234:0001", transportType: 0, outputChannels: 6)
         let usbOtherPort = AudioDevice(id: 2, uid: "AppleUSBAudioEngine:Maker:USB Interface:220000:1,2", name: "USB Interface",
                                        modelUID: "USBIF:1234:0001", transportType: 0, outputChannels: 6)
-        let speakers = AudioDevice(id: 3, uid: "BuiltInSpeakerDevice", name: "Altavoces", modelUID: "Speakers", transportType: 0, outputChannels: 2)
+        let speakers = AudioDevice(id: 3, uid: "BuiltInSpeakerDevice", name: "Speakers", modelUID: "Speakers", transportType: 0, outputChannels: 2)
         let ref = DeviceRef(usb)
-        expect(ref.matches(usb), "DeviceRef: mismo UID")
-        expect(ref.matches(usbOtherPort), "DeviceRef: la misma interfaz en otro puerto USB (mismo modelo y nombre)")
-        expect(!ref.matches(speakers), "DeviceRef: otro dispositivo no coincide")
+        expect(ref.matches(usb), "DeviceRef: same UID")
+        expect(ref.matches(usbOtherPort), "DeviceRef: the same interface on another USB port (same model and name)")
+        expect(!ref.matches(speakers), "DeviceRef: another device does not match")
         let uidOnly = DeviceRef(uid: usb.uid, name: usb.name, modelUID: nil)
-        expect(uidOnly.matches(usb) && !uidOnly.matches(usbOtherPort), "referencia sin modelUID: solo UID exacto")
+        expect(uidOnly.matches(usb) && !uidOnly.matches(usbOtherPort), "reference without modelUID: exact UID only")
         let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x44656D6F, manufacturer: 0x41636D65, name: "Demo EQ")
-        expect(pref.key == "aumf-Demo-Acme", "clave de estado del plugin «\(pref.key)»")
-        expect(AppModel.formatRate(44100) == "44.1 kHz" && AppModel.formatRate(48000) == "48 kHz", "formato de sample rate")
+        expect(pref.key == "aumf-Demo-Acme", "plugin state key “\(pref.key)”")
+        expect(AppModel.formatRate(44100) == "44.1 kHz" && AppModel.formatRate(48000) == "48 kHz", "sample rate format")
     }
 
     // MARK: Slots and shortcuts
 
     private static func shortcutTests() {
-        print("\n[ranuras y atajos]")
+        print("\n[slots and shortcuts]")
         expect(Settings.slotArray([1], filler: 0) == [1, 0, 0] && Settings.slotArray([1, 2, 3, 4], filler: 0) == [1, 2, 3],
-               "las listas por ranura siempre tienen \(Settings.pluginSlotCount) elementos")
+               "per-slot lists always have \(Settings.pluginSlotCount) items")
         let current = Settings.shared.selectedPlugins   // read only: never writes the user's settings
         expect(current.count == Settings.pluginSlotCount,
-               "plugins elegidos ahora (lectura, migra la versión de un plugin): \(current.map { $0?.name ?? "—" })")
+               "plugins chosen now (read, migrates the single-plugin version): \(current.map { $0?.name ?? "—" })")
         let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x44656D6F, manufacturer: 0x41636D65, name: "Demo EQ")
         expect(PluginStateStore.url(for: pref, slot: 1).lastPathComponent == "slot2-aumf-Demo-Acme.plist"
                && PluginStateStore.url(for: pref).lastPathComponent == "aumf-Demo-Acme.plist",
-               "archivos de estado: por ranura y el último usado")
-        expect(PluginWindowController.title(name: "Demo EQ", slot: 2) == L("%@ (slot %@)", "Demo EQ", "3"), "título de ventana por ranura")
+               "state files: per slot and the last used")
+        expect(PluginWindowController.title(name: "Demo EQ", slot: 2) == L("%@ (slot %@)", "Demo EQ", "3"), "window title per slot")
 
         let ctrlOptB = KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.control, .option])
-        expect(ctrlOptB.display == "⌃⌥B" && ctrlOptB.problem == nil, "⌃⌥B se muestra «\(ctrlOptB.display)» y es válido")
+        expect(ctrlOptB.display == "⌃⌥B" && ctrlOptB.problem == nil, "⌃⌥B shows as “\(ctrlOptB.display)” and is valid")
         let shiftCmdF5 = KeyCombo(keyCode: UInt16(kVK_F5), flags: [.command, .shift])
-        expect(shiftCmdF5.display == "⇧⌘F5" && shiftCmdF5.modifiers == UInt32(cmdKey | shiftKey), "⇧⌘F5: orden ⌃⌥⇧⌘ y modificadores Carbon")
-        expect(KeyCombo(keyCode: UInt16(kVK_F13), flags: []).problem == nil, "F13 sola es válida")
-        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option]).problem != nil, "⌥B se rechaza (macOS no lo permite)")
-        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option, .shift]).problem != nil, "⌥⇧B se rechaza")
-        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: []).problem != nil, "B sola se rechaza")
-        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control]).display == "⌃1", "⌃1 se muestra «⌃1»")
-        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_Keypad1), flags: [.command]).display == "⌘Num 1", "teclado numérico: «⌘Num 1»")
+        expect(shiftCmdF5.display == "⇧⌘F5" && shiftCmdF5.modifiers == UInt32(cmdKey | shiftKey), "⇧⌘F5: ⌃⌥⇧⌘ order and Carbon modifiers")
+        expect(KeyCombo(keyCode: UInt16(kVK_F13), flags: []).problem == nil, "F13 alone is valid")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option]).problem != nil, "⌥B is rejected (macOS does not allow it)")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option, .shift]).problem != nil, "⌥⇧B is rejected")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: []).problem != nil, "B alone is rejected")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control]).display == "⌃1", "⌃1 shows as “⌃1”")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_Keypad1), flags: [.command]).display == "⌘Num 1", "numeric keypad: “⌘Num 1”")
         if let data = try? JSONEncoder().encode([HotKeyAction.bypassSlot2.rawValue: ctrlOptB]),
            let back = try? JSONDecoder().decode([String: KeyCombo].self, from: data) {
-            expect(back["bypassSlot2"] == ctrlOptB, "los atajos se guardan y se leen igual")
+            expect(back["bypassSlot2"] == ctrlOptB, "shortcuts round-trip through storage")
         } else {
-            expect(false, "codificar atajos")
+            expect(false, "encode shortcuts")
         }
         let titles = HotKeyAction.allCases.map(\.title)
-        expect(Set(titles).count == titles.count && HotKeyAction.allCases.count == 9, "\(titles.count) acciones con nombres distintos")
+        expect(Set(titles).count == titles.count && HotKeyAction.allCases.count == 9, "\(titles.count) actions with distinct names")
         expect(HotKeyAction.bypassSlot3.slot == 2 && HotKeyAction.windowSlot1.slot == 0 && HotKeyAction.bypassChain.slot == nil,
-               "cada acción apunta a su ranura")
+               "each action points to its slot")
 
         // The system accepts a hot key of the kind we register (then it is removed again).
         var ref: EventHotKeyRef?
         let combo = KeyCombo(keyCode: UInt16(kVK_F19), flags: [.control, .option, .shift, .command])
         let status = RegisterEventHotKey(combo.keyCode, combo.modifiers, EventHotKeyID(signature: 0x5446_5354, id: 99),
                                          GetApplicationEventTarget(), 0, &ref)
-        expect(status == noErr && ref != nil, "registro de un atajo global de prueba (\(combo.display)): \(status)")
+        expect(status == noErr && ref != nil, "registering a test global shortcut (\(combo.display)): \(status)")
         if let ref { UnregisterEventHotKey(ref) }
     }
 
     // MARK: Presets
 
     private static func presetStoreTests() {
-        print("\n[presets de cadena (carpeta temporal)]")
+        print("\n[chain presets (temporary folder)]")
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("sleepingfx-presets-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: dir) }
         let store = ChainStore(directory: dir)
-        expect(store.names().isEmpty, "carpeta sin crear → sin presets")
+        expect(store.names().isEmpty, "folder not created → no presets")
         let eq = PluginRef(type: kAudioUnitType_Effect, subtype: kAudioUnitSubType_NBandEQ,
                            manufacturer: kAudioUnitManufacturer_Apple, name: "AUNBandEQ")
         let snapshot = ChainSnapshot(slots: [
@@ -283,26 +283,26 @@ enum SelfTest {
             .init(),
             .init(plugin: eq, bypassed: true, state: nil),
         ])
-        let odd = "Música / Cine: 2"
+        let odd = "Café / Jazz: 2"
         do {
             try store.save(snapshot, as: odd)
             for name in ["b", "a10", "a2"] { try store.save(ChainSnapshot(slots: []), as: name) }
-        } catch { expect(false, "guardar: \(error)") }
-        expect(ChainStore.cleanName(odd) == "Música ∕ Cine∶ 2" && store.contains(odd), "nombre con / y : → «\(ChainStore.cleanName(odd))»")
-        expect(store.load(odd) == snapshot, "se recupera igual (plugins, bypass y estado)")
-        expect(store.names() == ["a2", "a10", "b", "Música ∕ Cine∶ 2"], "orden como el Finder: \(store.names())")
-        expect(ChainStore.cleanName("  ..oculto ") == "oculto", "sin puntos iniciales ni espacios")
+        } catch { expect(false, "save: \(error)") }
+        expect(ChainStore.cleanName(odd) == "Café ∕ Jazz∶ 2" && store.contains(odd), "name with / and : → “\(ChainStore.cleanName(odd))”")
+        expect(store.load(odd) == snapshot, "loads back the same (plugins, bypass and state)")
+        expect(store.names() == ["a2", "a10", "b", "Café ∕ Jazz∶ 2"], "Finder-like order: \(store.names())")
+        expect(ChainStore.cleanName("  ..hidden ") == "hidden", "no leading dots or spaces")
         let usb = DeviceRef(uid: "AppleUSBAudioEngine:Maker:USB Interface:110000:1,2", name: "USB Interface", modelUID: "USBIF:1234:0001")
         let otherPort = DeviceRef(uid: "AppleUSBAudioEngine:Maker:USB Interface:220000:1,2", name: "USB Interface", modelUID: "USBIF:1234:0001")
-        let speakers = DeviceRef(uid: "BuiltInSpeakerDevice", name: "Altavoces", modelUID: nil)
+        let speakers = DeviceRef(uid: "BuiltInSpeakerDevice", name: "Speakers", modelUID: nil)
         expect(usb.storageKey == otherPort.storageKey && usb.storageKey != speakers.storageKey,
-               "cadena por salida: la misma interfaz en otro puerto comparte cadena («\(usb.storageKey)»)")
+               "chain per output: the same interface on another port shares the chain (“\(usb.storageKey)”)")
     }
 
     // MARK: Updates
 
     private static func updateCheckerTests() {
-        print("\n[aviso de nuevas versiones]")
+        print("\n[update notice]")
         let cases: [(String, String, Bool)] = [
             ("1.1.0", "1.0.0", true), ("1.0.0", "1.0.0", false), ("1.0", "1.0.0", false),
             ("1.10.0", "1.9.2", true), ("1.0.1", "1.1", false), ("2", "1.99.99", true), ("1.2.0-beta", "1.1.9", true),
@@ -313,31 +313,31 @@ enum SelfTest {
         let json = #"{"tag_name": "v1.2.0", "html_url": "https://github.com/LuigiP79/SleepingFX/releases/tag/v1.2.0", "name": "x", "assets": []}"#
         let release = try? UpdateChecker.parse(Data(json.utf8))
         expect(release?.version == "1.2.0" && release?.url.lastPathComponent == "v1.2.0",
-               "lee la versión y la página de la respuesta de GitHub: \(release.map { "\($0.version) \($0.url)" } ?? "nada")")
-        expect((try? UpdateChecker.parse(Data(#"{"message": "Not Found"}"#.utf8))) == nil, "respuesta sin versión → error")
+               "reads the version and page from GitHub’s response: \(release.map { "\($0.version) \($0.url)" } ?? "nothing")")
+        expect((try? UpdateChecker.parse(Data(#"{"message": "Not Found"}"#.utf8))) == nil, "response without a version → error")
     }
 
     // MARK: Languages
 
     private static func localizationTests() {
-        print("\n[idiomas]")
+        print("\n[languages]")
         let bundle = Bundle.main
         let languages = Set(bundle.localizations).subtracting(["Base"]).sorted()
-        expect(languages == ["en", "es"], "idiomas incluidos: \(languages)")
-        expect(bundle.developmentLocalization == "en", "idioma base (y de reserva): \(bundle.developmentLocalization ?? "-")")
+        expect(languages == ["en", "es"], "included languages: \(languages)")
+        expect(bundle.developmentLocalization == "en", "base (and fallback) language: \(bundle.developmentLocalization ?? "-")")
         let current = bundle.preferredLocalizations.first ?? "-"
-        print("  idioma de esta ejecución: \(current)")
+        print("  language of this run: \(current)")
         if let path = bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "es"),
            let table = NSDictionary(contentsOfFile: path) as? [String: String] {
-            expect(table["Quit SleepingFX"] == "Salir de SleepingFX", "tabla en español con \(table.count) textos")
+            expect(table["Quit SleepingFX"] == "Salir de SleepingFX", "Spanish table with \(table.count) texts")
             func marks(_ s: String) -> Int { s.components(separatedBy: "%@").count - 1 }
             let bad = table.filter { marks($0.key) != marks($0.value) }.map(\.key)
-            expect(bad.isEmpty, "cada traducción conserva sus %@ \(bad)")
+            expect(bad.isEmpty, "every translation keeps its %@ \(bad)")
         } else {
-            expect(false, "falta es.lproj/Localizable.strings")
+            expect(false, "es.lproj/Localizable.strings is missing")
         }
         let sample = L("Slot %@ is empty", "2")
-        expect(sample == (current == "es" ? "La ranura 2 está vacía" : "Slot 2 is empty"), "texto con formato: «\(sample)»")
+        expect(sample == (current == "es" ? "La ranura 2 está vacía" : "Slot 2 is empty"), "formatted text: “\(sample)”")
     }
 
     /// Renders the shortcuts and welcome windows off screen to PNGs, with sample shortcuts (set
@@ -345,10 +345,10 @@ enum SelfTest {
     /// generic outputs.
     @MainActor
     private static func snapshotWindows(to dir: String) {
-        print("\n[capturas de las ventanas]")
+        print("\n[window snapshots]")
         guard Log.dataFolderName != "SleepingFX" else {
             // It writes and clears shortcuts: never on the real app's settings.
-            expect(false, "--snapshot-ui solo se ejecuta en una copia de prueba (otro CFBundleIdentifier)")
+            expect(false, "--snapshot-ui only runs in a test copy (another CFBundleIdentifier)")
             return
         }
         _ = NSApplication.shared
@@ -358,7 +358,7 @@ enum SelfTest {
         center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control, .option]), for: .bypassSlot1)
         snapshot(ShortcutsView(center: center, recorder: ShortcutRecorder()), to: dir, as: "shortcuts.png")
         for action in HotKeyAction.allCases { center.set(nil, for: action) }
-        expect(center.mapping.isEmpty, "atajos de prueba retirados")
+        expect(center.mapping.isEmpty, "test shortcuts removed")
 
         let model = AppModel.shared
         model.useScreenshotFixture(spanish: Bundle.main.preferredLocalizations.first == "es")

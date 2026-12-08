@@ -21,8 +21,8 @@ struct SessionConfig: Equatable {
 /// (hence @unchecked Sendable).
 final class CaptureSession: @unchecked Sendable {
     enum CaptureKind: String {
-        case deviceStream = "solo el audio dirigido a este dispositivo"
-        case globalStereo = "global estéreo"
+        case deviceStream = "only the audio sent to this device"
+        case globalStereo = "global stereo"
     }
 
     static let aggregateUIDPrefix = "com.sleepingfx.aggregate."
@@ -77,7 +77,7 @@ final class CaptureSession: @unchecked Sendable {
         captureKind = kind
 
         var tapFormat = try CA.get(tapID, kAudioTapPropertyFormat, initial: AudioStreamBasicDescription())
-        Log.info("Captura \(tapID) creada (\(kind.rawValue)); formato: \(Self.describe(&tapFormat))")
+        Log.info("Tap \(tapID) created (\(kind.rawValue)); format: \(Self.describe(&tapFormat))")
         guard tapFormat.mFormatID == kAudioFormatLinearPCM,
               tapFormat.mFormatFlags & kAudioFormatFlagIsFloat != 0,
               tapFormat.mBitsPerChannel == 32 else {
@@ -122,7 +122,7 @@ final class CaptureSession: @unchecked Sendable {
 
         // Sample rate: the aggregate follows its clock device; make sure it matches.
         if let rate = CA.nominalSampleRate(aggregateID), abs(rate - config.sampleRate) > 0.5 {
-            Log.warn("Aggregate a \(rate) Hz, dispositivo a \(config.sampleRate) Hz; ajustando")
+            Log.warn("Aggregate at \(rate) Hz, device at \(config.sampleRate) Hz; adjusting")
             try? CA.set(aggregateID, kAudioDevicePropertyNominalSampleRate, value: Float64(config.sampleRate))
         }
 
@@ -144,9 +144,9 @@ final class CaptureSession: @unchecked Sendable {
                                            outputLayout: outputLayout,
                                            preferredStereo: CA.preferredStereoChannels(config.deviceID))
         processedChannels = (routing.outL, routing.outR)
-        Log.info("Aggregate \(aggregateID): in \(inputLayout) (captura desde buffer \(routing.firstInputBuffer)) " +
-                 "out \(outputLayout), buffer \(actualBufferFrames), par estéreo \(routing.outL + 1)-\(routing.outR + 1), " +
-                 "entrada del plugin \(routing.inL)/\(routing.inR)")
+        Log.info("Aggregate \(aggregateID): in \(inputLayout) (tap from buffer \(routing.firstInputBuffer)) " +
+                 "out \(outputLayout), buffer \(actualBufferFrames), stereo pair \(routing.outL + 1)-\(routing.outR + 1), " +
+                 "plugin input \(routing.inL)/\(routing.inR)")
 
         guard let engine = SFXIOEngine(device: aggregateID,
                                        inputLayout: inputLayout.map { NSNumber(value: $0) },
@@ -244,7 +244,7 @@ final class CaptureSession: @unchecked Sendable {
 
         let (status, tap, uuid) = make(.deviceStream)
         if status == noErr, tap != kAudioObjectUnknown { return (tap, .deviceStream, uuid) }
-        Log.warn("Captura por dispositivo no disponible (\(CoreAudioError.describe(status))); usando captura global estéreo")
+        Log.warn("Per-device tap unavailable (\(CoreAudioError.describe(status))); using a global stereo tap")
         let (status2, tap2, uuid2) = make(.globalStereo)
         try check(status2, L("Create the capture"))
         return (tap2, .globalStereo, uuid2)
@@ -259,12 +259,12 @@ final class CaptureSession: @unchecked Sendable {
         }
         if aggregateID != kAudioObjectUnknown {
             let status = AudioHardwareDestroyAggregateDevice(aggregateID)
-            if status != noErr { Log.warn("Destruir aggregate \(aggregateID): \(CoreAudioError.describe(status))") }
+            if status != noErr { Log.warn("Destroy aggregate \(aggregateID): \(CoreAudioError.describe(status))") }
             aggregateID = AudioObjectID(kAudioObjectUnknown)
         }
         if tapID != kAudioObjectUnknown {
             let status = AudioHardwareDestroyProcessTap(tapID)
-            if status != noErr { Log.warn("Destruir la captura \(tapID): \(CoreAudioError.describe(status))") }
+            if status != noErr { Log.warn("Destroy tap \(tapID): \(CoreAudioError.describe(status))") }
             tapID = AudioObjectID(kAudioObjectUnknown)
         }
     }

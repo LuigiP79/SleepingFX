@@ -16,7 +16,7 @@ enum DebugCommands {
             guard let command = note.object as? String else { return }
             MainActor.assumeIsolated { handle(command, model: model) }
         }
-        Log.warn("Comandos de depuración ACTIVOS (DebugCommands = YES)")
+        Log.warn("Debug commands ON (DebugCommands = YES)")
     }
 
     private static func handle(_ command: String, model: AppModel) {
@@ -42,7 +42,7 @@ enum DebugCommands {
             if p.count == 2, let n = Int(p[0]) { model.setSlotBypass(n - 1, p[1] == "on") }
         case "rescan": model.rescanPlugins()
         case "action":
-            if let action = HotKeyAction(rawValue: arg) { model.perform(action) } else { Log.warn("debug: acción «\(arg)» desconocida") }
+            if let action = HotKeyAction(rawValue: arg) { model.perform(action) } else { Log.warn("debug: unknown action “\(arg)”") }
         case "shortcuts": ShortcutsWindowController.show()
         case "welcome": WelcomeWindowController.show()
         case "about": AboutPanel.show()
@@ -53,14 +53,14 @@ enum DebugCommands {
             var s = SFXEngineStats()
             if p.count == 2 { (s.inputPeakL, s.outputPeakL) = (p[0], p[1]) }
             model.checkClipping(s)
-            Log.info("debug: icono «\(model.menuBarSymbol)» · \(model.clipLine ?? "sin clipping")")
+            Log.info("debug: icon “\(model.menuBarSymbol)” · \(model.clipLine ?? "no clipping")")
         case "toggle-device":
             if let device = model.outputDevices.first(where: { $0.name == arg || $0.uid == arg }) {
                 model.toggleProcessed(device)
             } else if let ref = model.processedDevices.first(where: { $0.name == arg || $0.uid == arg }) {
                 model.removeProcessed(ref)
             } else {
-                Log.warn("debug: dispositivo «\(arg)» no encontrado")
+                Log.warn("debug: device “\(arg)” not found")
             }
         case "buffer":
             if let n = UInt32(arg) { model.bufferFrames = n }
@@ -89,7 +89,7 @@ enum DebugCommands {
         case "status": model.logFullStatus()
         case "snapshot": snapshotWindows(to: arg.isEmpty ? NSTemporaryDirectory() : arg)
         case "quit": NSApp.terminate(nil)
-        default: Log.warn("debug: comando desconocido «\(command)»")
+        default: Log.warn("debug: unknown command “\(command)”")
         }
     }
 
@@ -97,7 +97,7 @@ enum DebugCommands {
         if let info = model.pluginGroups.flatMap(\.plugins).first(where: { $0.ref.key == nameOrKey || $0.name == nameOrKey }) {
             model.selectPlugin(info, slot: slot)
         } else {
-            Log.warn("debug: plugin «\(nameOrKey)» no encontrado")
+            Log.warn("debug: plugin “\(nameOrKey)” not found")
         }
     }
 
@@ -109,7 +109,7 @@ enum DebugCommands {
             guard let png = rep.representation(using: .png, properties: [:]) else { continue }
             let url = URL(fileURLWithPath: directory).appendingPathComponent("sleepingfx-window-\(i).png")
             try? png.write(to: url)
-            Log.info("snapshot: «\(window.title)» \(Int(view.bounds.width))×\(Int(view.bounds.height)) → \(url.path)")
+            Log.info("snapshot: “\(window.title)” \(Int(view.bounds.width))×\(Int(view.bounds.height)) → \(url.path)")
         }
     }
 }

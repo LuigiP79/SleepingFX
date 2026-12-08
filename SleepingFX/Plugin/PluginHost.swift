@@ -157,7 +157,7 @@ final class LoadedPlugin {
         do {
             return try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
         } catch {
-            Log.warn("Estado de «\(ref.name)» no serializable: \(error.localizedDescription)")
+            Log.warn("State of “\(ref.name)” not serializable: \(error.localizedDescription)")
             return nil
         }
     }
@@ -211,10 +211,10 @@ enum PluginStateStore {
         do {
             try write(data, for: plugin.ref, slot: slot)
             plugin.lastSavedState = data
-            Log.info("Estado de «\(plugin.ref.name)» (ranura \(slot + 1)) guardado (\(data.count) bytes)")
+            Log.info("State of “\(plugin.ref.name)” (slot \(slot + 1)) saved (\(data.count) bytes)")
             return true
         } catch {
-            Log.error("No se pudo guardar el estado de «\(plugin.ref.name)»: \(error.localizedDescription)")
+            Log.error("Could not save the state of “\(plugin.ref.name)”: \(error.localizedDescription)")
             return false
         }
     }

@@ -320,7 +320,7 @@ build/release/SleepingFX.app/Contents/MacOS/SleepingFX --selftest --plugins
 ```
 
 Cómo funciona por dentro, las opciones de depuración y las herramientas de prueba están en
-[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés).
 
 ## Licencia
 

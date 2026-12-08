@@ -171,10 +171,10 @@ final class HotKeyCenter: ObservableObject {
                 note = L("%@ was assigned to “%@”; it now belongs to “%@”.", combo.display, other.title, action.title)
             }
             mapping[action] = combo
-            Log.info("Atajo \(combo.display) → \(action.title)")
+            Log.info("Shortcut \(combo.display) → \(action.title)")
         } else {
             mapping[action] = nil
-            Log.info("Atajo quitado: \(action.title)")
+            Log.info("Shortcut removed: \(action.title)")
         }
         Settings.shared.hotKeys = Dictionary(uniqueKeysWithValues: mapping.map { ($0.key.rawValue, $0.value) })
         registerAll()
@@ -213,7 +213,7 @@ final class HotKeyCenter: ObservableObject {
             }
             return noErr
         }, 1, &spec, nil, &handlerRef)
-        if status != noErr { Log.error("No se pudieron instalar los atajos globales (\(status))") }
+        if status != noErr { Log.error("Could not install the global shortcuts (\(status))") }
     }
 
     private func fire(id: UInt32) {
@@ -246,7 +246,7 @@ final class HotKeyCenter: ObservableObject {
                 newFailures[action] = status == OSStatus(eventHotKeyExistsErr)
                     ? L("another app already uses this combination.")
                     : L("the system does not accept it (error %@).", String(status))
-                Log.warn("Atajo \(combo.display) para «\(action.title)» no registrado (\(status))")
+                Log.warn("Shortcut \(combo.display) for “\(action.title)” not registered (\(status))")
             }
         }
         failures = newFailures
