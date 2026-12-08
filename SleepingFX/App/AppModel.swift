@@ -268,15 +268,10 @@ final class AppModel: ObservableObject {
             processedDevices = saved
             return
         }
-        // First launch: start with the iD14 (from the live device if it is connected,
-        // which also records its model UID so another USB port still matches).
-        if let live = outputDevices.first(where: { $0.name.localizedCaseInsensitiveContains(Settings.seedDeviceNameFragment) }) {
-            processedDevices = [DeviceRef(live)]
-        } else {
-            processedDevices = [Settings.seedDevice]
-        }
+        // First launch: nothing is processed until the user picks an output in the menu.
+        processedDevices = []
         Settings.shared.processedDevices = processedDevices
-        Log.info("Lista inicial de dispositivos procesados: \(processedDevices.map(\.name))")
+        Log.info("Primer arranque: ningún dispositivo procesado todavía")
     }
 
     func isProcessed(_ device: AudioDevice) -> Bool {
@@ -385,6 +380,7 @@ final class AppModel: ObservableObject {
         if !enabled { return .disabled }
         if suspended { return .idle("En reposo") }
         guard let device = defaultOutput else { return .idle("Sin salida de audio") }
+        if processedDevices.isEmpty { return .idle("Elige una salida en «Dispositivos procesados»") }
         if !isProcessed(device) { return .idle("Sin procesar: \(device.name)") }
         return .idle("\(device.name) no está disponible")
     }

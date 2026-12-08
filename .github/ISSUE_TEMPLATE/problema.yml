@@ -1,0 +1,39 @@
+name: Algo no funciona
+description: Un fallo, un cuelgue o un plugin que da problemas
+labels: [bug]
+body:
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Qué hiciste, qué esperabas y qué ocurrió.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: Versión de macOS y tipo de Mac
+      placeholder: "macOS 15.2, Apple Silicon"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de SleepingFX
+      placeholder: "1.0.0"
+  - type: input
+    id: salida
+    attributes:
+      label: Salida de audio
+      description: La salida que estás procesando, y su frecuencia de muestreo si la sabes.
+  - type: input
+    id: plugins
+    attributes:
+      label: Plugins en la cadena
+      placeholder: "1: …, 2: …, 3: vacía"
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro
+      description: Menú → «Mostrar registro…». Pega las últimas líneas (revisa que no haya nada que no quieras publicar).
+      render: text

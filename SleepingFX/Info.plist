@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
@@ -29,7 +29,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>SleepingFX captura el audio del sistema para pasarlo por el plugin de efectos que elijas antes de enviarlo a tu interfaz de audio.</string>
+	<string>SleepingFX captura el audio del sistema para pasarlo por los plugins de efectos que elijas antes de enviarlo a tu salida de audio.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SleepingFX no graba el micrófono; algunos plugins de audio pueden solicitar acceso a la entrada de audio.</string>
 	<key>NSPrincipalClass</key>

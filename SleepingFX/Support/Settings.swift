@@ -62,11 +62,6 @@ final class Settings {
         static let uncleanExits = "UncleanExits"
     }
 
-    /// The iD14 this app was made for; used only to seed the list on first launch.
-    static let seedDeviceNameFragment = "iD14"
-    static let seedDevice = DeviceRef(uid: "AppleUSBAudioEngine:Audient:Audient iD14:110000:1,2",
-                                      name: "Audient iD14", modelUID: nil)
-
     var enabled: Bool {
         get { defaults.object(forKey: Key.enabled) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.enabled) }

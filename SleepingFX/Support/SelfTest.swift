@@ -37,13 +37,13 @@ enum SelfTest {
 
     private static func routingTests() {
         print("\n[routing]")
-        // iD14: 12 inputs (own stream) + tap of its 6-channel output stream.
+        // USB interface with 12 inputs (own stream) + capture of its 6-channel output stream.
         do {
             let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 6], deviceInputBufferCount: 1,
                                                tapChannels: 6, outputLayout: [6], preferredStereo: (1, 2))
             expect(r == .init(firstInputBuffer: 1, map: [0, 1, 2, 3, 4, 5], inL: 0, inR: 1, outL: 0, outR: 1),
-                   "iD14 (in [12,6], out [6]) → captura en buffer 1, mapa identidad, procesa 1-2: \(r)")
-        } catch { expect(false, "iD14 routing lanzó \(error)") }
+                   "interfaz USB (in [12,6], out [6]) → captura en buffer 1, mapa identidad, procesa 1-2: \(r)")
+        } catch { expect(false, "routing de la interfaz USB lanzó \(error)") }
 
         // Same device with stereo pair set to 3-4 in Audio MIDI Setup.
         do {
@@ -135,7 +135,7 @@ enum SelfTest {
         }
     }
 
-    static func makeiD14Engine() -> SFXIOEngine? {
+    static func makeTestEngine() -> SFXIOEngine? {
         SFXIOEngine(device: AudioObjectID(kAudioObjectUnknown),
                     inputLayout: [12, 6], firstInputBuffer: 1, outputLayout: [6],
                     passthroughMap: [0, 1, 2, 3, 4, 5],
@@ -144,7 +144,7 @@ enum SelfTest {
 
     private static func enginePassthroughTests() {
         print("\n[motor RT, sin plugin]")
-        guard let engine = makeiD14Engine() else { expect(false, "no se pudo crear el engine"); return }
+        guard let engine = makeTestEngine() else { expect(false, "no se pudo crear el engine"); return }
         let frames = 512
         let input = TestBuffers(layout: [12, 6], frames: frames, nullBuffers: [0])
         for ch in 0..<6 { input.set(buffer: 1, channel: ch) { i in Float(ch + 1) * 0.01 + Float(i) * 1e-6 } }
@@ -187,19 +187,19 @@ enum SelfTest {
         for name in ["waveform", "waveform.circle", "waveform.circle.fill", "exclamationmark.triangle"] {
             expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "símbolo «\(name)» existe")
         }
-        let id14 = AudioDevice(id: 1, uid: "AppleUSBAudioEngine:Audient:Audient iD14:110000:1,2", name: "Audient iD14",
-                               modelUID: "iD14:2708:0008", transportType: 0, outputChannels: 6)
-        let id14OtherPort = AudioDevice(id: 2, uid: "AppleUSBAudioEngine:Audient:Audient iD14:220000:1,2", name: "Audient iD14",
-                                        modelUID: "iD14:2708:0008", transportType: 0, outputChannels: 6)
+        let usb = AudioDevice(id: 1, uid: "AppleUSBAudioEngine:Maker:USB Interface:110000:1,2", name: "USB Interface",
+                              modelUID: "USBIF:1234:0001", transportType: 0, outputChannels: 6)
+        let usbOtherPort = AudioDevice(id: 2, uid: "AppleUSBAudioEngine:Maker:USB Interface:220000:1,2", name: "USB Interface",
+                                       modelUID: "USBIF:1234:0001", transportType: 0, outputChannels: 6)
         let speakers = AudioDevice(id: 3, uid: "BuiltInSpeakerDevice", name: "Altavoces", modelUID: "Speakers", transportType: 0, outputChannels: 2)
-        let ref = DeviceRef(id14)
-        expect(ref.matches(id14), "DeviceRef: mismo UID")
-        expect(ref.matches(id14OtherPort), "DeviceRef: iD14 en otro puerto USB (mismo modelo y nombre)")
+        let ref = DeviceRef(usb)
+        expect(ref.matches(usb), "DeviceRef: mismo UID")
+        expect(ref.matches(usbOtherPort), "DeviceRef: la misma interfaz en otro puerto USB (mismo modelo y nombre)")
         expect(!ref.matches(speakers), "DeviceRef: otro dispositivo no coincide")
-        expect(Settings.seedDevice.matches(id14) && !Settings.seedDevice.matches(id14OtherPort),
-               "semilla sin modelUID: solo UID exacto")
-        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x46513370, manufacturer: 0x46616246, name: "Pro-Q 3")
-        expect(pref.key == "aumf-FQ3p-FabF", "clave de estado del plugin «\(pref.key)»")
+        let uidOnly = DeviceRef(uid: usb.uid, name: usb.name, modelUID: nil)
+        expect(uidOnly.matches(usb) && !uidOnly.matches(usbOtherPort), "referencia sin modelUID: solo UID exacto")
+        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x44656D6F, manufacturer: 0x41636D65, name: "Demo EQ")
+        expect(pref.key == "aumf-Demo-Acme", "clave de estado del plugin «\(pref.key)»")
         expect(AppModel.formatRate(44100) == "44.1 kHz" && AppModel.formatRate(48000) == "48 kHz", "formato de sample rate")
     }
 
@@ -212,11 +212,11 @@ enum SelfTest {
         let current = Settings.shared.selectedPlugins   // read only: never writes the user's settings
         expect(current.count == Settings.pluginSlotCount,
                "plugins elegidos ahora (lectura, migra la versión de un plugin): \(current.map { $0?.name ?? "—" })")
-        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x46513370, manufacturer: 0x46616246, name: "Pro-Q 3")
-        expect(PluginStateStore.url(for: pref, slot: 1).lastPathComponent == "slot2-aumf-FQ3p-FabF.plist"
-               && PluginStateStore.url(for: pref).lastPathComponent == "aumf-FQ3p-FabF.plist",
+        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x44656D6F, manufacturer: 0x41636D65, name: "Demo EQ")
+        expect(PluginStateStore.url(for: pref, slot: 1).lastPathComponent == "slot2-aumf-Demo-Acme.plist"
+               && PluginStateStore.url(for: pref).lastPathComponent == "aumf-Demo-Acme.plist",
                "archivos de estado: por ranura y el último usado")
-        expect(PluginWindowController.title(name: "Pro-Q 3", slot: 2) == "Pro-Q 3 (ranura 3)", "título de ventana por ranura")
+        expect(PluginWindowController.title(name: "Demo EQ", slot: 2) == "Demo EQ (ranura 3)", "título de ventana por ranura")
 
         let ctrlOptB = KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.control, .option])
         expect(ctrlOptB.display == "⌃⌥B" && ctrlOptB.problem == nil, "⌃⌥B se muestra «\(ctrlOptB.display)» y es válido")
@@ -264,10 +264,10 @@ enum SelfTest {
         center.set(KeyCombo(keyCode: UInt16(kVK_F13), flags: []), for: .bypassChain)
         center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control, .option]), for: .bypassSlot1)
         let recorder = ShortcutRecorder()
-        recorder.message = "⌥B: macOS no permite atajos globales solo con ⌥ o ⌥⇧. Añade ⌘ o ⌃."
         let hosting = NSHostingView(rootView: ShortcutsView(center: center, recorder: recorder))
         let size = hosting.fittingSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)   // same look in the docs whatever the system theme
         window.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))

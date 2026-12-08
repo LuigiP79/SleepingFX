@@ -8,22 +8,21 @@ import Foundation
 enum PluginSelfTest {
     typealias T = SelfTest
 
-    static func fcc(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
-
     static func run(filter: String?) {
         _ = NSApplication.shared
         print("\n[plugins: catálogo]")
         let catalog = PluginCatalog.installedEffects()
         T.expect(catalog.count > 0, "catálogo con \(catalog.count) efectos instalados (\(PluginCatalog.grouped(catalog).count) fabricantes)")
-        let kirchhoff = catalog.first { $0.ref.manufacturer == fcc("Tbtc") && $0.ref.subtype == fcc("5mbg") }
-        let proQ3 = catalog.first { $0.ref.manufacturer == fcc("FabF") && $0.ref.subtype == fcc("FQ3p") }
-        T.expect(kirchhoff != nil, "Kirchhoff-EQ en la lista: \(kirchhoff.map { "\($0.manufacturer) / \($0.name)" } ?? "no")")
-        T.expect(proQ3 != nil, "Pro-Q 3 (tipo aumf) en la lista: \(proQ3.map { "\($0.manufacturer) / \($0.name)" } ?? "no")")
 
         appleGainTest()
         chainTest()
-        var targets = [kirchhoff, proQ3].compactMap { $0 }
-        if let filter { targets = catalog.filter { $0.name.localizedCaseInsensitiveContains(filter) } }
+        // Third-party plugins are tested only on request: --only=<part of the name>.
+        guard let filter else {
+            print("\n(para probar plugins de terceros: --selftest --plugins --only=<nombre>)")
+            return
+        }
+        let targets = catalog.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+        T.expect(!targets.isEmpty, "plugins que contienen «\(filter)»: \(targets.map(\.name))")
         for target in targets { thirdPartyTest(target) }
         if let a = targets.first, targets.count > 1 { swapTest(from: a, to: targets[1]) }
     }
@@ -71,7 +70,7 @@ enum PluginSelfTest {
             let plugin = try LoadedPlugin.instantiateSync(ref)
             plugin.au.parameterTree?.parameter(withAddress: AUParameterAddress(kAUNBandEQParam_GlobalGain))?.value = 6
             try plugin.prepare(sampleRate: 48000)
-            guard let engine = SelfTest.makeiD14Engine(), let render = plugin.renderBlock else {
+            guard let engine = SelfTest.makeTestEngine(), let render = plugin.renderBlock else {
                 T.expect(false, "engine/render block"); return
             }
             _ = engine.setRenderBlock(render, maximumFrames: LoadedPlugin.maxFrames)
@@ -119,7 +118,7 @@ enum PluginSelfTest {
         do {
             let gains: [Float] = [6, 3, -2]
             let plugins = try gains.map(makeGainEQ)
-            guard let engine = SelfTest.makeiD14Engine() else { T.expect(false, "engine"); return }
+            guard let engine = SelfTest.makeTestEngine() else { T.expect(false, "engine"); return }
             for (slot, plugin) in plugins.enumerated() {
                 _ = engine.setRenderBlock(plugin.renderBlock, forSlot: UInt(slot), maximumFrames: LoadedPlugin.maxFrames)
             }
@@ -182,7 +181,7 @@ enum PluginSelfTest {
         }
         T.expect(true, String(format: "latencia del plugin: %.2f ms", plugin.latencySeconds * 1000))
 
-        guard let engine = SelfTest.makeiD14Engine(), let render = plugin.renderBlock else { T.expect(false, "engine"); return }
+        guard let engine = SelfTest.makeTestEngine(), let render = plugin.renderBlock else { T.expect(false, "engine"); return }
         _ = engine.setRenderBlock(render, maximumFrames: LoadedPlugin.maxFrames)
         let s = sine(0.1, 1000)
         let out = pump(engine, cycles: 60, frames: 512, signal: { ch, i in ch < 2 ? s(i) : 0.2 })
@@ -262,7 +261,7 @@ enum PluginSelfTest {
             let pb = try LoadedPlugin.instantiateSync(b.ref)
             try pa.prepare(sampleRate: 48000)
             try pb.prepare(sampleRate: 48000)
-            guard let engine = SelfTest.makeiD14Engine() else { return }
+            guard let engine = SelfTest.makeTestEngine() else { return }
             _ = engine.setRenderBlock(pa.renderBlock, maximumFrames: LoadedPlugin.maxFrames)
             let s = sine(0.1, 1000)
             pump(engine, cycles: 10, frames: 512, signal: { _, i in s(i) })
