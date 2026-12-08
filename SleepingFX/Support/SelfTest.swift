@@ -1,0 +1,289 @@
+import AppKit
+import AudioToolbox
+import Carbon.HIToolbox
+import AVFoundation
+import CoreAudio
+import Foundation
+import SwiftUI
+
+/// Hardware-free checks, run with `SleepingFX.app/Contents/MacOS/SleepingFX --selftest [--plugins]`.
+/// They exercise the routing logic, the real-time engine (fed with synthetic buffers) and,
+/// with --plugins, real Audio Units. Needs no permissions and touches no audio device.
+enum SelfTest {
+    private static var failures = 0
+    private static var passes = 0
+
+    static func runAndExit(arguments: [String]) -> Never {
+        print("SleepingFX self-test")
+        routingTests()
+        enginePassthroughTests()
+        miscTests()
+        shortcutTests()
+        if arguments.contains("--plugins") {
+            pluginTests(filter: arguments.first { $0.hasPrefix("--only=") }.map { String($0.dropFirst(7)) })
+        }
+        if let dir = arguments.first(where: { $0.hasPrefix("--snapshot-ui=") })?.dropFirst(14) {
+            MainActor.assumeIsolated { snapshotShortcutsWindow(to: String(dir)) }
+        }
+        print("\n\(passes) OK, \(failures) FALLOS")
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    static func expect(_ condition: Bool, _ message: String) {
+        if condition { passes += 1; print("  ok   \(message)") } else { failures += 1; print("  FALLO \(message)") }
+    }
+
+    // MARK: Routing
+
+    private static func routingTests() {
+        print("\n[routing]")
+        // iD14: 12 inputs (own stream) + tap of its 6-channel output stream.
+        do {
+            let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 6], deviceInputBufferCount: 1,
+                                               tapChannels: 6, outputLayout: [6], preferredStereo: (1, 2))
+            expect(r == .init(firstInputBuffer: 1, map: [0, 1, 2, 3, 4, 5], inL: 0, inR: 1, outL: 0, outR: 1),
+                   "iD14 (in [12,6], out [6]) → captura en buffer 1, mapa identidad, procesa 1-2: \(r)")
+        } catch { expect(false, "iD14 routing lanzó \(error)") }
+
+        // Same device with stereo pair set to 3-4 in Audio MIDI Setup.
+        do {
+            let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 6], deviceInputBufferCount: 1,
+                                               tapChannels: 6, outputLayout: [6], preferredStereo: (3, 4))
+            expect(r.inL == 2 && r.inR == 3 && r.outL == 2 && r.outR == 3 && r.map == [0, 1, 2, 3, 4, 5],
+                   "par estéreo 3-4 → procesa canales 3-4")
+        } catch { expect(false, "routing 3-4 lanzó \(error)") }
+
+        // Output-only device (built-in speakers): no device inputs.
+        do {
+            let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [2], deviceInputBufferCount: 0,
+                                               tapChannels: 2, outputLayout: [2], preferredStereo: (1, 2))
+            expect(r == .init(firstInputBuffer: 0, map: [0, 1], inL: 0, inR: 1, outL: 0, outR: 1),
+                   "dispositivo solo-salida → captura en buffer 0")
+        } catch { expect(false, "routing solo-salida lanzó \(error)") }
+
+        // Global stereo fallback on a 6-channel device.
+        do {
+            let r = try CaptureSession.makeRouting(kind: .globalStereo, inputLayout: [12, 2], deviceInputBufferCount: 1,
+                                               tapChannels: 2, outputLayout: [6], preferredStereo: (1, 2))
+            expect(r == .init(firstInputBuffer: 1, map: [0, 1, -1, -1, -1, -1], inL: 0, inR: 1, outL: 0, outR: 1),
+                   "captura global estéreo → solo salidas 1-2")
+        } catch { expect(false, "routing global lanzó \(error)") }
+
+        // Unexpected layout must fail instead of guessing.
+        do {
+            _ = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [12, 4], deviceInputBufferCount: 1,
+                                           tapChannels: 6, outputLayout: [6], preferredStereo: (1, 2))
+            expect(false, "layout incoherente debería fallar")
+        } catch { expect(true, "layout incoherente → error controlado") }
+
+        // Out-of-range stereo preference falls back to 1-2.
+        do {
+            let r = try CaptureSession.makeRouting(kind: .deviceStream, inputLayout: [2], deviceInputBufferCount: 0,
+                                               tapChannels: 2, outputLayout: [2], preferredStereo: (7, 8))
+            expect(r.outL == 0 && r.outR == 1, "par estéreo fuera de rango → 1-2")
+        } catch { expect(false, "routing fuera de rango lanzó \(error)") }
+    }
+
+    // MARK: Engine (synthetic buffers)
+
+    /// Owns interleaved Float32 buffers described by a layout, with an AudioBufferList over them.
+    final class TestBuffers {
+        let layout: [UInt32]
+        let frames: Int
+        let storage: [UnsafeMutablePointer<Float>?]
+        let list: UnsafeMutableAudioBufferListPointer
+
+        /// `nullBuffers`: indices whose mData is NULL (streams turned off).
+        init(layout: [UInt32], frames: Int, nullBuffers: Set<Int> = []) {
+            self.layout = layout
+            self.frames = frames
+            list = AudioBufferList.allocate(maximumBuffers: layout.count)
+            var s: [UnsafeMutablePointer<Float>?] = []
+            for (i, ch) in layout.enumerated() {
+                let count = Int(ch) * frames
+                if nullBuffers.contains(i) {
+                    s.append(nil)
+                    list[i] = AudioBuffer(mNumberChannels: ch, mDataByteSize: UInt32(count * 4), mData: nil)
+                } else {
+                    let p = UnsafeMutablePointer<Float>.allocate(capacity: count)
+                    p.initialize(repeating: 0, count: count)
+                    s.append(p)
+                    list[i] = AudioBuffer(mNumberChannels: ch, mDataByteSize: UInt32(count * 4), mData: UnsafeMutableRawPointer(p))
+                }
+            }
+            storage = s
+        }
+
+        deinit {
+            storage.forEach { $0?.deallocate() }
+            free(list.unsafeMutablePointer)
+        }
+
+        func set(buffer: Int, channel: Int, _ value: (Int) -> Float) {
+            guard let p = storage[buffer] else { return }
+            let ch = Int(layout[buffer])
+            for i in 0..<frames { p[i * ch + channel] = value(i) }
+        }
+
+        func get(buffer: Int, channel: Int, frame: Int) -> Float {
+            guard let p = storage[buffer] else { return .nan }
+            return p[frame * Int(layout[buffer]) + channel]
+        }
+
+        func fillGarbage() {
+            for (b, p) in storage.enumerated() { if let p { p.update(repeating: 9, count: Int(layout[b]) * frames) } }
+        }
+    }
+
+    static func makeiD14Engine() -> SFXIOEngine? {
+        SFXIOEngine(device: AudioObjectID(kAudioObjectUnknown),
+                    inputLayout: [12, 6], firstInputBuffer: 1, outputLayout: [6],
+                    passthroughMap: [0, 1, 2, 3, 4, 5],
+                    inputL: 0, inputR: 1, outputL: 0, outputR: 1, capacityFrames: 16384)
+    }
+
+    private static func enginePassthroughTests() {
+        print("\n[motor RT, sin plugin]")
+        guard let engine = makeiD14Engine() else { expect(false, "no se pudo crear el engine"); return }
+        let frames = 512
+        let input = TestBuffers(layout: [12, 6], frames: frames, nullBuffers: [0])
+        for ch in 0..<6 { input.set(buffer: 1, channel: ch) { i in Float(ch + 1) * 0.01 + Float(i) * 1e-6 } }
+        let output = TestBuffers(layout: [6], frames: frames)
+        output.fillGarbage()
+        engine.processOfflineInput(input.list.unsafePointer, output: output.list.unsafeMutablePointer)
+
+        var exact = true
+        for ch in 0..<6 {
+            for i in stride(from: 0, to: frames, by: 37) where output.get(buffer: 0, channel: ch, frame: i) != input.get(buffer: 1, channel: ch, frame: i) {
+                exact = false
+            }
+        }
+        expect(exact, "passthrough exacto de los 6 canales con el buffer de entradas propias a NULL")
+        let stats = engine.readStats()
+        expect(stats.layoutMismatches == 0 && stats.cycles == 1 && stats.lastFrameCount == UInt32(frames),
+               "contadores: 1 ciclo, \(frames) frames, 0 desajustes (\(stats.cycles)/\(stats.lastFrameCount)/\(stats.layoutMismatches))")
+        expect(abs(stats.inputPeakL - (0.01 + Float(frames - 1) * 1e-6)) < 1e-6, "medidor de pico de entrada")
+
+        // Wrong layout → silence + mismatch counter, never garbage.
+        let wrongOut = TestBuffers(layout: [2], frames: frames)
+        wrongOut.fillGarbage()
+        engine.processOfflineInput(input.list.unsafePointer, output: wrongOut.list.unsafeMutablePointer)
+        expect(wrongOut.get(buffer: 0, channel: 0, frame: 10) == 0 && engine.readStats().layoutMismatches == 1,
+               "layout inesperado → salida en silencio y contador de desajustes")
+
+        // Bypass with no plugin is a no-op; a cycle larger than capacity is passed through dry.
+        let big = 20000
+        let bigIn = TestBuffers(layout: [12, 6], frames: big, nullBuffers: [0])
+        bigIn.set(buffer: 1, channel: 0) { _ in 0.5 }
+        let bigOut = TestBuffers(layout: [6], frames: big)
+        engine.processOfflineInput(bigIn.list.unsafePointer, output: bigOut.list.unsafeMutablePointer)
+        expect(bigOut.get(buffer: 0, channel: 0, frame: big - 1) == 0.5, "ciclo mayor que la capacidad → passthrough seco")
+    }
+
+    // MARK: Misc
+
+    private static func miscTests() {
+        print("\n[varios]")
+        for name in ["waveform", "waveform.circle", "waveform.circle.fill", "exclamationmark.triangle"] {
+            expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "símbolo «\(name)» existe")
+        }
+        let id14 = AudioDevice(id: 1, uid: "AppleUSBAudioEngine:Audient:Audient iD14:110000:1,2", name: "Audient iD14",
+                               modelUID: "iD14:2708:0008", transportType: 0, outputChannels: 6)
+        let id14OtherPort = AudioDevice(id: 2, uid: "AppleUSBAudioEngine:Audient:Audient iD14:220000:1,2", name: "Audient iD14",
+                                        modelUID: "iD14:2708:0008", transportType: 0, outputChannels: 6)
+        let speakers = AudioDevice(id: 3, uid: "BuiltInSpeakerDevice", name: "Altavoces", modelUID: "Speakers", transportType: 0, outputChannels: 2)
+        let ref = DeviceRef(id14)
+        expect(ref.matches(id14), "DeviceRef: mismo UID")
+        expect(ref.matches(id14OtherPort), "DeviceRef: iD14 en otro puerto USB (mismo modelo y nombre)")
+        expect(!ref.matches(speakers), "DeviceRef: otro dispositivo no coincide")
+        expect(Settings.seedDevice.matches(id14) && !Settings.seedDevice.matches(id14OtherPort),
+               "semilla sin modelUID: solo UID exacto")
+        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x46513370, manufacturer: 0x46616246, name: "Pro-Q 3")
+        expect(pref.key == "aumf-FQ3p-FabF", "clave de estado del plugin «\(pref.key)»")
+        expect(AppModel.formatRate(44100) == "44.1 kHz" && AppModel.formatRate(48000) == "48 kHz", "formato de sample rate")
+    }
+
+    // MARK: Slots and shortcuts
+
+    private static func shortcutTests() {
+        print("\n[ranuras y atajos]")
+        expect(Settings.slotArray([1], filler: 0) == [1, 0, 0] && Settings.slotArray([1, 2, 3, 4], filler: 0) == [1, 2, 3],
+               "las listas por ranura siempre tienen \(Settings.pluginSlotCount) elementos")
+        let current = Settings.shared.selectedPlugins   // read only: never writes the user's settings
+        expect(current.count == Settings.pluginSlotCount,
+               "plugins elegidos ahora (lectura, migra la versión de un plugin): \(current.map { $0?.name ?? "—" })")
+        let pref = PluginRef(type: kAudioUnitType_MusicEffect, subtype: 0x46513370, manufacturer: 0x46616246, name: "Pro-Q 3")
+        expect(PluginStateStore.url(for: pref, slot: 1).lastPathComponent == "slot2-aumf-FQ3p-FabF.plist"
+               && PluginStateStore.url(for: pref).lastPathComponent == "aumf-FQ3p-FabF.plist",
+               "archivos de estado: por ranura y el último usado")
+        expect(PluginWindowController.title(name: "Pro-Q 3", slot: 2) == "Pro-Q 3 (ranura 3)", "título de ventana por ranura")
+
+        let ctrlOptB = KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.control, .option])
+        expect(ctrlOptB.display == "⌃⌥B" && ctrlOptB.problem == nil, "⌃⌥B se muestra «\(ctrlOptB.display)» y es válido")
+        let shiftCmdF5 = KeyCombo(keyCode: UInt16(kVK_F5), flags: [.command, .shift])
+        expect(shiftCmdF5.display == "⇧⌘F5" && shiftCmdF5.modifiers == UInt32(cmdKey | shiftKey), "⇧⌘F5: orden ⌃⌥⇧⌘ y modificadores Carbon")
+        expect(KeyCombo(keyCode: UInt16(kVK_F13), flags: []).problem == nil, "F13 sola es válida")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option]).problem != nil, "⌥B se rechaza (macOS no lo permite)")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: [.option, .shift]).problem != nil, "⌥⇧B se rechaza")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_B), flags: []).problem != nil, "B sola se rechaza")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control]).display == "⌃1", "⌃1 se muestra «⌃1»")
+        expect(KeyCombo(keyCode: UInt16(kVK_ANSI_Keypad1), flags: [.command]).display == "⌘Num 1", "teclado numérico: «⌘Num 1»")
+        if let data = try? JSONEncoder().encode([HotKeyAction.bypassSlot2.rawValue: ctrlOptB]),
+           let back = try? JSONDecoder().decode([String: KeyCombo].self, from: data) {
+            expect(back["bypassSlot2"] == ctrlOptB, "los atajos se guardan y se leen igual")
+        } else {
+            expect(false, "codificar atajos")
+        }
+        let titles = HotKeyAction.allCases.map(\.title)
+        expect(Set(titles).count == titles.count && HotKeyAction.allCases.count == 9, "\(titles.count) acciones con nombres distintos")
+        expect(HotKeyAction.bypassSlot3.slot == 2 && HotKeyAction.windowSlot1.slot == 0 && HotKeyAction.bypassChain.slot == nil,
+               "cada acción apunta a su ranura")
+
+        // The system accepts a hot key of the kind we register (then it is removed again).
+        var ref: EventHotKeyRef?
+        let combo = KeyCombo(keyCode: UInt16(kVK_F19), flags: [.control, .option, .shift, .command])
+        let status = RegisterEventHotKey(combo.keyCode, combo.modifiers, EventHotKeyID(signature: 0x5446_5354, id: 99),
+                                         GetApplicationEventTarget(), 0, &ref)
+        expect(status == noErr && ref != nil, "registro de un atajo global de prueba (\(combo.display)): \(status)")
+        if let ref { UnregisterEventHotKey(ref) }
+    }
+
+    /// Renders the shortcuts window off screen to a PNG, with a few sample shortcuts (set and
+    /// removed again in this app's own settings; meant for the test copy of the app).
+    @MainActor
+    private static func snapshotShortcutsWindow(to dir: String) {
+        print("\n[captura de la ventana de atajos]")
+        guard Log.dataFolderName != "SleepingFX" else {
+            // It writes and clears shortcuts: never on the real app's settings.
+            expect(false, "--snapshot-ui solo se ejecuta en una copia de prueba (otro CFBundleIdentifier)")
+            return
+        }
+        _ = NSApplication.shared
+        let center = HotKeyCenter.shared
+        center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_E), flags: [.control, .option]), for: .toggleProcessing)
+        center.set(KeyCombo(keyCode: UInt16(kVK_F13), flags: []), for: .bypassChain)
+        center.set(KeyCombo(keyCode: UInt16(kVK_ANSI_1), flags: [.control, .option]), for: .bypassSlot1)
+        let recorder = ShortcutRecorder()
+        recorder.message = "⌥B: macOS no permite atajos globales solo con ⌥ o ⌥⇧. Añade ⌘ o ⌃."
+        let hosting = NSHostingView(rootView: ShortcutsView(center: center, recorder: recorder))
+        let size = hosting.fittingSize
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let url = URL(fileURLWithPath: dir).appendingPathComponent("atajos.png")
+        if let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
+            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        }
+        expect(FileManager.default.fileExists(atPath: url.path), "ventana de atajos \(Int(size.width))×\(Int(size.height)) → \(url.path)")
+        for action in HotKeyAction.allCases { center.set(nil, for: action) }
+        expect(center.mapping.isEmpty, "atajos de prueba retirados")
+    }
+
+    // MARK: Plugins
+
+    static func pluginTests(filter: String?) {
+        PluginSelfTest.run(filter: filter)
+    }
+}

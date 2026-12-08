@@ -1,0 +1,222 @@
+import AudioToolbox
+import AVFoundation
+import Foundation
+
+/// An installed effect Audio Unit.
+struct PluginInfo: Identifiable, Hashable {
+    let ref: PluginRef
+    let manufacturer: String
+    var id: String { ref.key }
+    var name: String { ref.name }
+}
+
+struct PluginGroup: Identifiable {
+    let manufacturer: String
+    let plugins: [PluginInfo]
+    var id: String { manufacturer }
+}
+
+enum PluginCatalog {
+    static let effectTypes: Set<OSType> = [kAudioUnitType_Effect, kAudioUnitType_MusicEffect]
+
+    /// All installed effect / music-effect AUs (v2 and v3), sorted by manufacturer then name.
+    static func installedEffects() -> [PluginInfo] {
+        let components = AVAudioUnitComponentManager.shared().components { component, _ in
+            effectTypes.contains(component.audioComponentDescription.componentType)
+        }
+        return components.map { c in
+            let d = c.audioComponentDescription
+            return PluginInfo(ref: PluginRef(type: d.componentType, subtype: d.componentSubType,
+                                             manufacturer: d.componentManufacturer, name: c.name),
+                              manufacturer: c.manufacturerName.isEmpty ? CA.fourCC(d.componentManufacturer) : c.manufacturerName)
+        }
+        .sorted {
+            let m = $0.manufacturer.localizedCaseInsensitiveCompare($1.manufacturer)
+            return m == .orderedSame ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending : m == .orderedAscending
+        }
+    }
+
+    static func grouped(_ plugins: [PluginInfo]) -> [PluginGroup] {
+        var order: [String] = []
+        var byManufacturer: [String: [PluginInfo]] = [:]
+        for p in plugins {
+            if byManufacturer[p.manufacturer] == nil { order.append(p.manufacturer) }
+            byManufacturer[p.manufacturer, default: []].append(p)
+        }
+        return order.map { PluginGroup(manufacturer: $0, plugins: byManufacturer[$0] ?? []) }
+    }
+}
+
+struct PluginError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// A hosted Audio Unit, configured for stereo Float32 at the session sample rate.
+///
+/// Main-thread object. The render block it hands out is called from the IO thread by
+/// SFXIOEngine; it must be removed from the engine before `unprepare()` or release.
+final class LoadedPlugin {
+    static let maxFrames: AUAudioFrameCount = 4096
+
+    let ref: PluginRef
+    let au: AUAudioUnit
+    private(set) var preparedSampleRate: Double?
+    /// Last state written to disk (to skip identical writes).
+    var lastSavedState: Data?
+
+    private init(ref: PluginRef, au: AUAudioUnit) {
+        self.ref = ref
+        self.au = au
+    }
+
+    var description: AudioComponentDescription {
+        AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
+                                  componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+    }
+
+    /// Instantiates on the main thread. AUv2 plugins (JUCE-based ones in particular) expect
+    /// to be created on the thread that later drives their UI and state calls; creating them
+    /// on a background thread can make them crash later.
+    @MainActor
+    static func instantiate(_ ref: PluginRef) async throws -> LoadedPlugin {
+        let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
+                                             componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+        guard AudioComponentFindNext(nil, [desc]) != nil else {
+            throw PluginError(message: "El plugin «\(ref.name)» no está instalado")
+        }
+        // Let the menu show "Cargando…" before the (blocking) load.
+        await Task.yield()
+        let au: AUAudioUnit = try await withCheckedThrowingContinuation { continuation in
+            // Default options: AUv2 components load in-process (lowest latency, Cocoa UI);
+            // AUv3 extensions load however the extension prefers.
+            AUAudioUnit.instantiate(with: desc, options: []) { unit, error in
+                if let unit {
+                    continuation.resume(returning: unit)
+                } else {
+                    continuation.resume(throwing: error ?? PluginError(message: "No se pudo instanciar «\(ref.name)»"))
+                }
+            }
+        }
+        return LoadedPlugin(ref: ref, au: au)
+    }
+
+    /// Synchronous variant for the self-test.
+    static func instantiateSync(_ ref: PluginRef) throws -> LoadedPlugin {
+        let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
+                                             componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+        return LoadedPlugin(ref: ref, au: try AUAudioUnit(componentDescription: desc, options: []))
+    }
+
+    /// (Re)allocates render resources for stereo in/out at `sampleRate`. Idempotent.
+    func prepare(sampleRate: Double) throws {
+        if preparedSampleRate == sampleRate, au.renderResourcesAllocated { return }
+        unprepare()
+        guard au.inputBusses.count > 0, au.outputBusses.count > 0 else {
+            throw PluginError(message: "«\(ref.name)» no es un efecto con entrada y salida")
+        }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
+            throw PluginError(message: "Formato estéreo a \(sampleRate) Hz no válido")
+        }
+        do {
+            try au.inputBusses[0].setFormat(format)
+            try au.outputBusses[0].setFormat(format)
+            // Busses of bridged AUv2 units start disabled; a disabled input bus is never
+            // pulled (render fails with kAudioUnitErr_NoConnection or yields silence).
+            au.inputBusses[0].isEnabled = true
+            au.outputBusses[0].isEnabled = true
+        } catch {
+            throw PluginError(message: "«\(ref.name)» no acepta estéreo a \(Int(sampleRate)) Hz (\(error.localizedDescription))")
+        }
+        au.maximumFramesToRender = Self.maxFrames
+        do {
+            try au.allocateRenderResources()
+        } catch {
+            throw PluginError(message: "«\(ref.name)» no pudo preparar el audio (\(error.localizedDescription))")
+        }
+        preparedSampleRate = sampleRate
+    }
+
+    func unprepare() {
+        if au.renderResourcesAllocated { au.deallocateRenderResources() }
+        preparedSampleRate = nil
+    }
+
+    /// The render block, only while render resources are allocated.
+    var renderBlock: AURenderBlock? {
+        au.renderResourcesAllocated ? au.renderBlock : nil
+    }
+
+    var latencySeconds: Double { au.latency }
+
+    // MARK: State
+
+    /// The plugin's full state as a binary property list.
+    func stateData() -> Data? {
+        guard let state = au.fullState else { return nil }
+        do {
+            return try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
+        } catch {
+            Log.warn("Estado de «\(ref.name)» no serializable: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    func restore(stateData data: Data) throws {
+        let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        guard let dict = object as? [String: Any] else {
+            throw PluginError(message: "Estado guardado de «\(ref.name)» con formato inesperado")
+        }
+        au.fullState = dict
+        lastSavedState = data
+    }
+}
+
+/// Plugin states on disk, in ~/Library/Application Support/SleepingFX/PluginStates/:
+/// `slot<N>-<type-subtype-manufacturer>.plist` per chain slot, plus
+/// `<type-subtype-manufacturer>.plist` with the plugin's most recent state in any slot (used
+/// when a plugin is put into a slot for the first time, and written by older versions).
+enum PluginStateStore {
+    static let directory: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("\(Log.dataFolderName)/PluginStates", isDirectory: true)
+    }()
+
+    static func url(for ref: PluginRef, slot: Int? = nil) -> URL {
+        let name = slot.map { "slot\($0 + 1)-\(ref.key)" } ?? ref.key
+        return directory.appendingPathComponent(name).appendingPathExtension("plist")
+    }
+
+    /// Binary plists of equal dictionaries are not always byte-identical; compare the content.
+    static func sameContent(_ a: Data, _ b: Data) -> Bool {
+        if a == b { return true }
+        guard let da = try? PropertyListSerialization.propertyList(from: a, options: [], format: nil) as? NSDictionary,
+              let db = try? PropertyListSerialization.propertyList(from: b, options: [], format: nil) as? NSDictionary else {
+            return false
+        }
+        return da.isEqual(db)
+    }
+
+    /// The slot's own state, else the plugin's most recent one.
+    static func load(_ ref: PluginRef, slot: Int) -> Data? {
+        (try? Data(contentsOf: url(for: ref, slot: slot))) ?? (try? Data(contentsOf: url(for: ref)))
+    }
+
+    /// Writes the plugin's current state if it changed since the last save. Returns true if written.
+    @discardableResult
+    static func save(_ plugin: LoadedPlugin, slot: Int) -> Bool {
+        guard let data = plugin.stateData() else { return false }
+        if let last = plugin.lastSavedState, sameContent(last, data) { return false }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url(for: plugin.ref, slot: slot), options: .atomic)
+            try data.write(to: url(for: plugin.ref), options: .atomic)
+            plugin.lastSavedState = data
+            Log.info("Estado de «\(plugin.ref.name)» (ranura \(slot + 1)) guardado (\(data.count) bytes)")
+            return true
+        } catch {
+            Log.error("No se pudo guardar el estado de «\(plugin.ref.name)»: \(error.localizedDescription)")
+            return false
+        }
+    }
+}
