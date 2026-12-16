@@ -140,16 +140,26 @@ final class PluginWindowController: NSWindowController, NSWindowDelegate {
         onClose?()
     }
 
-    /// Closes the window and drops the plugin's view (before the plugin itself is released).
-    func tearDown() {
+    /// Drops the plugin's editor while the window is closed. A hidden editor keeps its timers,
+    /// meters and analyzers (and their GPU work) running, so keeping it costs CPU for nothing;
+    /// `present()` asks the plugin for a new one. Does nothing while the window is on screen.
+    func releaseInterface() {
+        guard !(window?.isVisible ?? false), !isLoading else { return }
         if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
         frameObserver = nil
         preferredSizeObservation?.invalidate()
         preferredSizeObservation = nil
+        guard pluginViewController != nil || window?.contentView != nil else { return }
+        window?.contentView = nil
+        pluginViewController = nil
+        Log.debug("Interface of “\(plugin.ref.name)” released (window closed)")
+    }
+
+    /// Closes the window and drops the plugin's view (before the plugin itself is released).
+    func tearDown() {
         onClose = nil
         window?.delegate = nil
         window?.orderOut(nil)
-        window?.contentView = nil
-        pluginViewController = nil
+        releaseInterface()
     }
 }

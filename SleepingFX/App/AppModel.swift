@@ -896,11 +896,15 @@ final class AppModel: ObservableObject {
         guard (0..<Self.slotCount).contains(slot), let plugin = plugins[slot] else { return }
         if pluginWindows[slot] == nil {
             let controller = PluginWindowController(plugin: plugin, slot: slot)
-            controller.onClose = { [weak self] in
+            controller.onClose = { [weak self, weak controller] in
                 // Not inside windowWillClose: some plugins crash if asked for their state
-                // while their editor is being torn down.
+                // while their editor is being torn down. Then free the editor: a hidden one
+                // keeps drawing meters and analyzers (skipped if the window was reopened).
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    MainActor.assumeIsolated { self?.savePluginState(slot: slot) }
+                    MainActor.assumeIsolated {
+                        self?.savePluginState(slot: slot)
+                        controller?.releaseInterface()
+                    }
                 }
             }
             pluginWindows[slot] = controller
