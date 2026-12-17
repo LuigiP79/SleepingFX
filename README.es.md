@@ -115,7 +115,7 @@ En la sección **Cadena de plugins** hay tres ranuras: **1 · Vacía**, **2 · V
 
 1. Abre la ranura **1** y elige un plugin. Están agrupados por fabricante.
 2. Se carga en uno o dos segundos y empieza a sonar. La ranura pasa a llamarse con el nombre
-   del plugin.
+   del plugin y se abre su interfaz.
 3. Si quieres más, repite en las ranuras 2 y 3. El audio pasa en orden 1 → 2 → 3 y las ranuras
    vacías se saltan.
 

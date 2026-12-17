@@ -137,6 +137,19 @@ enum CA {
         return status == noErr ? object : AudioObjectID(kAudioObjectUnknown)
     }
 
+    /// Whether an app other than SleepingFX has audio running on `device` (nil = on any device).
+    static func othersPlaying(on device: AudioObjectID?) -> Bool {
+        let own = processObject(for: getpid())
+        let processes = (try? array(systemObject, kAudioHardwarePropertyProcessObjectList, of: AudioObjectID.self)) ?? []
+        return processes.contains { process in
+            guard process != own,
+                  (try? get(process, kAudioProcessPropertyIsRunningOutput, initial: UInt32(0))) ?? 0 != 0 else { return false }
+            guard let device else { return true }
+            let devices = (try? array(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput, of: AudioObjectID.self)) ?? []
+            return devices.contains(device)
+        }
+    }
+
     // MARK: Devices
 
     /// Channels per buffer of a device's stream configuration in the given scope.

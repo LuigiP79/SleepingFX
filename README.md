@@ -110,7 +110,8 @@ waveform in a circle. With no plugins, the sound goes through clean.
 The **Plugin Chain** section has three slots: **1 · Empty**, **2 · Empty** and **3 · Empty**.
 
 1. Open slot **1** and pick a plugin. They are grouped by manufacturer.
-2. It loads in a second or two and starts playing. The slot now shows the plugin's name.
+2. It loads in a second or two and starts playing. The slot now shows the plugin's
+   name and its interface opens.
 3. For more, repeat with slots 2 and 3. Sound goes through them in order, 1 → 2 → 3, and empty
    slots are skipped.
 

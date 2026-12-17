@@ -7,7 +7,10 @@
   plugins keep threads busy just for being loaded.
 - Plugins run in macOS's helper process instead of inside SleepingFX. If one crashes, the sound
   keeps playing unprocessed and the chain is loaded again.
+- Choosing a plugin in the menu opens its interface.
 - A plugin's interface is freed when its window is closed.
+- Fixed: while no app was playing anything, the audio session was rebuilt every 4 seconds, using
+  CPU for nothing.
 - Fixed: some plugins (Soundtoys, for example) lost their settings when the app started or the
   sample rate changed.
 - After 30 s of silence, once reverb and delay tails have died away, the chain is not rendered

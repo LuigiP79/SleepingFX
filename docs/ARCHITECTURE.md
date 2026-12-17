@@ -122,7 +122,9 @@ checks. Log and self-test messages are in English and are not translated.
   device stops responding.
 - If setup fails, it is retried after 1, 2, 4, 8 and 16 s.
 - A *watchdog* detects whether the IOProc stops advancing or the layout changes, and rebuilds
-  the session (at most 5 times every 2 min).
+  the session (at most 5 times every 2 min, then it stops until something changes). The
+  aggregate uses `kAudioAggregateDeviceTapAutoStartKey`, so the IOProc does not run until an app
+  plays something: it only counts as stopped if another app has audio running on the output.
 - If the plugins' helper process dies, renders fail with `kAudioComponentErr_InstanceInvalidated`
   and the audio passes through unprocessed. `recoverPluginHost` loads the chain again with its
   last saved state (at most 3 times every 2 min).

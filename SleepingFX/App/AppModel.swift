@@ -588,7 +588,14 @@ final class AppModel: ObservableObject {
     /// Called every 2 s: rebuilds the session if the IOProc stopped being called or keeps
     /// receiving buffers it did not expect (the device changed under us).
     private func watchdog(_ stats: SFXEngineStats) {
-        if stats.cycles == lastCycles { stalledChecks += 1 } else { stalledChecks = 0 }
+        // With the tap's auto-start, the aggregate does not run until an app plays something:
+        // no cycles while nothing is playing is normal (and free), not a stall.
+        if stats.cycles == lastCycles, let session,
+           CA.othersPlaying(on: session.captureKind == .deviceStream ? session.config.deviceID : nil) {
+            stalledChecks += 1
+        } else {
+            stalledChecks = 0
+        }
         lastCycles = stats.cycles
         let newMismatches = stats.layoutMismatches &- lastMismatches
         lastMismatches = stats.layoutMismatches
@@ -601,6 +608,9 @@ final class AppModel: ObservableObject {
         guard watchdogRebuilds.count < 5 else {
             Log.error("Watchdog: \(reason); too many restarts, stopping")
             enqueue { [weak self] in
+                // Destroying our aggregate notifies a device change; without this it would
+                // start the same session again at once, forever.
+                self?.lastFailedConfig = self?.session?.config
                 await self?.stopSession()
                 self?.state = .error(L("The device stopped responding"))
                 self?.scheduleRest()
@@ -663,6 +673,8 @@ final class AppModel: ObservableObject {
             if let info {
                 guard info.ref != self.slots[slot].ref || !self.slots[slot].loaded else { return }
                 await self.loadPlugin(info.ref, slot: slot)
+                // Just chosen by the user: show it. Not on launch, presets or output changes.
+                if self.plugins[slot]?.ref == info.ref { self.openPluginWindow(slot: slot) }
             } else {
                 await self.unloadPlugin(slot: slot)
                 self.slots[slot].ref = nil
