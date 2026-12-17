@@ -109,6 +109,7 @@
 "Over 0 dBFS at %@ (peak %@ dB), raised by the plugins" = "Por encima de 0 dBFS a las %@ (pico %@ dB), lo suben los plugins";
 
 /* MARK: Plugins */
+"The plugins quit unexpectedly several times. Use “Rescan and Reload Plugins” or choose another one." = "Los plugins se cerraron inesperadamente varias veces. Usa «Reescanear y recargar plugins» o elige otro.";
 "Not loaded: SleepingFX quit unexpectedly %@ times. Use “Rescan and Reload Plugins” or choose it again." = "No se cargó: SleepingFX se cerró inesperadamente %@ veces. Usa «Reescanear y recargar plugins» o elígelo de nuevo.";
 "Could not load “%@”: %@" = "No se pudo cargar «%@»: %@";
 "The plugin “%@” is not installed" = "El plugin «%@» no está instalado";

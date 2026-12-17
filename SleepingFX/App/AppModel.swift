@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
     /// What the menu shows about one slot of the plugin chain.
     struct SlotState: Equatable {
         var ref: PluginRef?
+        /// Ready to use: running, or resting until it is needed (see `restPlugins`).
         var loaded = false
         var loading = false
         var bypassed = false
@@ -151,6 +152,11 @@ final class AppModel: ObservableObject {
     private var reconcileQueued = false
     private var statsTimer: Timer?
     private var autosaveTimer: Timer?
+    private var restItem: DispatchWorkItem?
+    /// Seconds without processing before the plugins are unloaded.
+    private static let restDelay: TimeInterval = 15
+    private var lastRenderErrors: UInt64 = 0
+    private var hostRecoveries: [Date] = []
     private var permissionRequestInFlight = false
     private var catalogObserver: NSObjectProtocol?
     /// Plugins the IO thread might still be using after a failed swap; never deallocated.
@@ -212,8 +218,11 @@ final class AppModel: ObservableObject {
             if unclean >= 2 {
                 slots[slot].status = L("Not loaded: SleepingFX quit unexpectedly %@ times. Use “Rescan and Reload Plugins” or choose it again.", String(unclean))
                 Log.warn("Plugin “\(saved.name)” (slot \(slot + 1)) not loaded after \(unclean) unexpected quits")
+            } else if LoadedPlugin.isInstalled(saved) {
+                slots[slot].loaded = true   // resting: startSession loads it if there is something to process
             } else {
-                enqueue { [weak self] in await self?.loadPlugin(saved, slot: slot) }
+                slots[slot].status = L("The plugin “%@” is not installed", saved.name)
+                Log.warn("Plugin “\(saved.name)” (slot \(slot + 1)) is not installed")
             }
         }
         launchAtLogin = LoginItem.isEnabled
@@ -489,9 +498,12 @@ final class AppModel: ObservableObject {
         guard let desired else {
             lastFailedConfig = nil
             state = idleState()
+            // Running fine with nothing loaded: a later force quit is not a plugin crash.
+            Settings.shared.uncleanExits = min(Settings.shared.uncleanExits, 1)
+            scheduleRest()
             return
         }
-        guard await ensureCapturePermission() else { return }
+        guard await ensureCapturePermission() else { scheduleRest(); return }
         await startSession(desired)
     }
 
@@ -510,6 +522,8 @@ final class AppModel: ObservableObject {
 
     private func startSession(_ config: SessionConfig) async {
         state = .starting
+        restItem?.cancel()
+        await wakePlugins()
         let chain = prepareChain(sampleRate: config.sampleRate)
         if Settings.shared.debugDryRun {
             // Test mode: everything except creating the tap/aggregate.
@@ -535,6 +549,7 @@ final class AppModel: ObservableObject {
             lastCycles = 0
             stalledChecks = 0
             lastMismatches = 0
+            lastRenderErrors = 0
             sessionInfo = L("%@ · buffer %@", Self.formatRate(config.sampleRate), String(newSession.actualBufferFrames))
             updateLatency()
             Log.info("Processing \(config.deviceName) at \(config.sampleRate) Hz, chain \(chainDescription(chain))")
@@ -555,6 +570,7 @@ final class AppModel: ObservableObject {
         Log.error("Could not start on \(config.deviceName) (attempt \(startFailures)): \(message)")
         guard startFailures <= 5 else {
             state = .error(message)
+            scheduleRest()
             return
         }
         let delay = pow(2, Double(startFailures - 1))
@@ -587,6 +603,7 @@ final class AppModel: ObservableObject {
             enqueue { [weak self] in
                 await self?.stopSession()
                 self?.state = .error(L("The device stopped responding"))
+                self?.scheduleRest()
             }
             return
         }
@@ -644,7 +661,7 @@ final class AppModel: ObservableObject {
         enqueue { [weak self] in
             guard let self else { return }
             if let info {
-                guard info.ref != self.plugins[slot]?.ref else { return }
+                guard info.ref != self.slots[slot].ref || !self.slots[slot].loaded else { return }
                 await self.loadPlugin(info.ref, slot: slot)
             } else {
                 await self.unloadPlugin(slot: slot)
@@ -688,8 +705,22 @@ final class AppModel: ObservableObject {
         } catch {
             let message = L("Could not load “%@”: %@", ref.name, error.localizedDescription)
             slots[slot].status = message
+            slots[slot].loaded = plugins[slot] != nil
             Log.error(message)
             return
+        }
+        // Before restoring: some plugins forget their settings when they are prepared.
+        let rate = session?.config.sampleRate ?? defaultOutput.flatMap { CA.nominalSampleRate($0.id) } ?? 48000
+        do {
+            try new.prepare(sampleRate: rate)
+        } catch {
+            if session != nil {
+                slots[slot].status = error.localizedDescription
+                slots[slot].loaded = plugins[slot] != nil
+                Log.error(error.localizedDescription)
+                return
+            }
+            Log.warn(error.localizedDescription)   // startSession tries again at its own rate
         }
         if let data = PluginStateStore.load(ref, slot: slot) {
             do {
@@ -702,14 +733,7 @@ final class AppModel: ObservableObject {
 
         // Hot-swap into the running engine, if any.
         var oldIsReleasable = true
-        if let session, let engine = session.engine {
-            do {
-                try new.prepare(sampleRate: session.config.sampleRate)
-            } catch {
-                slots[slot].status = error.localizedDescription
-                Log.error(error.localizedDescription)
-                return
-            }
+        if let engine = session?.engine {
             // Atomic swap (own lock, microseconds); safe to do from the main thread.
             oldIsReleasable = engine.setRenderBlock(new.renderBlock, forSlot: UInt(slot), maximumFrames: LoadedPlugin.maxFrames)
         }
@@ -726,12 +750,76 @@ final class AppModel: ObservableObject {
         updateLatency()
         Log.info("Slot \(slot + 1): “\(ref.name)”, latency \(String(format: "%.2f", new.latencySeconds * 1000)) ms")
         if wasWindowOpen { openPluginWindow(slot: slot) }
+        scheduleRest()
+    }
+
+    /// With nothing to process, plugins are unloaded after `restDelay`: some keep threads busy
+    /// just for being loaded. Their settings stay on disk and the menu shows them as usual.
+    private func scheduleRest() {
+        restItem?.cancel()
+        guard session == nil else { return }
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.enqueue { [weak self] in self?.restPlugins() } }
+        }
+        restItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.restDelay, execute: item)
+    }
+
+    /// Runs inside `enqueue`, so no session can be starting. An open editor keeps every plugin
+    /// loaded (they share the helper process); closing it schedules the rest again.
+    private func restPlugins() {
+        guard session == nil, !suspended, plugins.contains(where: { $0 != nil }),
+              !pluginWindows.contains(where: { $0?.isInUse ?? false }) else { return }
+        for slot in 0..<Self.slotCount {
+            guard let plugin = plugins[slot] else { continue }
+            // Without its settings on disk it could not come back as it was.
+            PluginStateStore.save(plugin, slot: slot)
+            guard plugin.lastSavedState != nil || plugin.au.fullState == nil else { continue }
+            plugins[slot] = nil
+            retire(plugin, slot: slot, releasable: true)
+        }
+        updateLatency()
+        Log.info("Nothing to process: plugins unloaded until needed")
+    }
+
+    /// Loads the plugins that are resting.
+    private func wakePlugins() async {
+        for slot in 0..<Self.slotCount where slots[slot].loaded && plugins[slot] == nil {
+            if let ref = slots[slot].ref { await loadPlugin(ref, slot: slot) }
+        }
+    }
+
+    /// The plugins' helper process died (a plugin crashed): the sound passes unprocessed and
+    /// every render fails with "instance invalidated". Loads the chain again, up to 3 times
+    /// every 2 min.
+    private func recoverPluginHost() {
+        let now = Date()
+        hostRecoveries = hostRecoveries.filter { now.timeIntervalSince($0) < 120 }
+        guard hostRecoveries.count < 3 else {
+            Log.error("The plugins' process keeps quitting; the chain stays unloaded")
+            enqueue { [weak self] in
+                guard let self else { return }
+                for slot in 0..<Self.slotCount where self.plugins[slot] != nil {
+                    await self.unloadPlugin(slot: slot)
+                    self.slots[slot].status = L("The plugins quit unexpectedly several times. Use “Rescan and Reload Plugins” or choose another one.")
+                }
+            }
+            return
+        }
+        hostRecoveries.append(now)
+        Log.warn("The plugins' process quit unexpectedly; reloading the chain")
+        enqueue { [weak self] in
+            guard let self else { return }
+            for slot in 0..<Self.slotCount {
+                if let ref = self.plugins[slot]?.ref { await self.loadPlugin(ref, slot: slot) }
+            }
+        }
     }
 
     private func unloadPlugin(slot: Int) async {
+        slots[slot].loaded = false
         guard let old = plugins[slot] else { return }
         plugins[slot] = nil
-        slots[slot].loaded = false
         var releasable = true
         if let engine = session?.engine {
             releasable = engine.setRenderBlock(nil, forSlot: UInt(slot), maximumFrames: 0)
@@ -893,7 +981,16 @@ final class AppModel: ObservableObject {
     }
 
     func openPluginWindow(slot: Int) {
-        guard (0..<Self.slotCount).contains(slot), let plugin = plugins[slot] else { return }
+        guard (0..<Self.slotCount).contains(slot) else { return }
+        guard let plugin = plugins[slot] else {
+            guard slots[slot].loaded else { return }
+            enqueue { [weak self] in
+                guard let self else { return }
+                await self.wakePlugins()
+                if self.plugins[slot] != nil { self.openPluginWindow(slot: slot) }
+            }
+            return
+        }
         if pluginWindows[slot] == nil {
             let controller = PluginWindowController(plugin: plugin, slot: slot)
             controller.onClose = { [weak self, weak controller] in
@@ -904,6 +1001,7 @@ final class AppModel: ObservableObject {
                     MainActor.assumeIsolated {
                         self?.savePluginState(slot: slot)
                         controller?.releaseInterface()
+                        self?.scheduleRest()
                     }
                 }
             }
@@ -946,7 +1044,7 @@ final class AppModel: ObservableObject {
             HUD.show(slots[slot].bypassed ? L("%@: bypassed", ref.name) : L("%@: active", ref.name))
         case .windowSlot1, .windowSlot2, .windowSlot3:
             guard let slot = action.slot else { return }
-            guard plugins[slot] != nil else {
+            guard slots[slot].loaded else {
                 HUD.show(L("Slot %@ is empty", String(slot + 1)))
                 return
             }
@@ -966,7 +1064,10 @@ final class AppModel: ObservableObject {
         for slot in 0..<Self.slotCount { savePluginState(slot: slot) }
     }
 
-    var hasAnyPlugin: Bool { plugins.contains { $0 != nil } }
+    var hasAnyPlugin: Bool { slots.contains { $0.loaded } }
+
+    /// Some plugin is in memory (they are unloaded while there is nothing to process).
+    var hasRunningPlugin: Bool { plugins.contains { $0 != nil } }
 
     /// A loaded plugin that is actually in the signal path.
     var hasActivePlugin: Bool {
@@ -1074,6 +1175,10 @@ final class AppModel: ObservableObject {
         let s = engine.readStats()
         watchdog(s)
         checkClipping(s)
+        if s.renderErrors > lastRenderErrors, s.lastRenderError == kAudioComponentErr_InstanceInvalidated {
+            recoverPluginHost()
+        }
+        lastRenderErrors = s.renderErrors
         func db(_ x: Float) -> String { x > 0 ? String(format: "%.1f", 20 * log10(x)) : "-inf" }
         Log.debug("stats: cycles \(s.cycles) frames \(s.lastFrameCount) in \(db(s.inputPeakL))/\(db(s.inputPeakR)) dB " +
                   "out \(db(s.outputPeakL))/\(db(s.outputPeakR)) dB errors \(s.renderErrors) " +

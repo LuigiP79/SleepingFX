@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Close to 0 % CPU when nothing is being processed. Plugins are unloaded 15 s after processing
+  stops (settings saved) and come back when it starts again or their window is opened. Some
+  plugins keep threads busy just for being loaded.
+- Plugins run in macOS's helper process instead of inside SleepingFX. If one crashes, the sound
+  keeps playing unprocessed and the chain is loaded again.
+- A plugin's interface is freed when its window is closed.
+- Fixed: some plugins (Soundtoys, for example) lost their settings when the app started or the
+  sample rate changed.
+- After 30 s of silence, once reverb and delay tails have died away, the chain is not rendered
+  until there is sound again.
+
 ## 1.1.0 – 2026-12-08
 
 - English and Spanish interface. It follows the Mac's language; any other language gets English.

@@ -15,6 +15,7 @@
 
 #define SFX_MAX_CHANNELS 64
 #define SFX_MAX_BUFFERS  16
+#define SFX_SILENCE      1e-6f      // -120 dBFS
 
 static os_log_t SFXLog(void) {
     static os_log_t log;
@@ -61,6 +62,8 @@ typedef struct {
     atomic_bool slotBypass[SFX_PLUGIN_SLOTS];
     atomic_int busy;                        // 1 while the IO thread may be inside any slot
     atomic_bool bypass;                     // whole chain
+    atomic_uint_fast64_t idleAfterFrames;   // 0 = always render
+    UInt64 silentFrames;                    // IO thread only
 
     atomic_uint_fast64_t cycles, renderErrors, mismatches;
     atomic_uint inPeakL, inPeakR, outPeakL, outPeakR;   // float bit patterns
@@ -73,6 +76,12 @@ typedef struct {
 
 static inline uint32_t f2u(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 static inline float u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
+
+static inline float blockPeak(const float *x, UInt32 n) {
+    float m = 0.0f;
+    vDSP_maxmgv(x, 1, &m, n);
+    return m;
+}
 
 static inline void updatePeak(atomic_uint *slot, const float *x, UInt32 n) {
     float m = 0.0f;
@@ -215,7 +224,14 @@ static OSStatus SFXIOProc(AudioObjectID inDevice,
         // Plugin chain: each active slot reads the previous result and writes the other
         // ping-pong buffer. The dry buffers are never written.
         const float *finalL = st->dryL, *finalR = st->dryR;
-        if (!atomic_load_explicit(&st->bypass, memory_order_relaxed)) {
+        // With digital silence at the input and nothing audible left at the output (reverb and
+        // delay tails included) for `idleAfterFrames`, rendering is pointless: the dry buffers
+        // already hold that silence. Any non-zero input sample resumes in the same cycle.
+        BOOL silentInput = blockPeak(st->dryL, frames) == 0.0f && blockPeak(st->dryR, frames) == 0.0f;
+        if (!silentInput) st->silentFrames = 0;
+        uint64_t idleAfter = atomic_load_explicit(&st->idleAfterFrames, memory_order_relaxed);
+        BOOL idle = idleAfter > 0 && st->silentFrames >= idleAfter;
+        if (!idle && !atomic_load_explicit(&st->bypass, memory_order_relaxed)) {
             atomic_store(&st->busy, 1);
             for (int i = 0; i < SFX_PLUGIN_SLOTS; i++) {
                 SFXPluginSlot *slot = atomic_load(&st->slots[i]);
@@ -241,6 +257,10 @@ static OSStatus SFXIOProc(AudioObjectID inDevice,
         }
         updatePeak(&st->outPeakL, finalL, frames);
         updatePeak(&st->outPeakR, finalR, frames);
+        if (silentInput && !idle) {
+            BOOL audible = blockPeak(finalL, frames) > SFX_SILENCE || blockPeak(finalR, frames) > SFX_SILENCE;
+            st->silentFrames = audible ? 0 : st->silentFrames + frames;
+        }
     }
 
     st->sampleTime += frames;
@@ -468,6 +488,9 @@ static SFXPluginSlot *SFXSlotCreate(AURenderBlock renderBlock, AUAudioFrameCount
 
 - (BOOL)bypass { return _st ? atomic_load(&_st->bypass) : NO; }
 - (void)setBypass:(BOOL)bypass { if (_st) atomic_store(&_st->bypass, bypass); }
+
+- (UInt64)idleAfterFrames { return _st ? atomic_load(&_st->idleAfterFrames) : 0; }
+- (void)setIdleAfterFrames:(UInt64)frames { if (_st) atomic_store(&_st->idleAfterFrames, frames); }
 
 - (void)setBypass:(BOOL)bypass forSlot:(NSUInteger)slot {
     if (_st && slot < SFX_PLUGIN_SLOTS) atomic_store(&_st->slotBypass[slot], bypass);

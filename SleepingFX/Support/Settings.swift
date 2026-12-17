@@ -60,6 +60,7 @@ final class Settings {
         static let debugLogging = "DebugLogging"
         static let debugCommands = "DebugCommands"
         static let debugDryRun = "DebugDryRun"
+        static let loadPluginsInProcess = "LoadPluginsInProcess"
         static let uncleanExits = "UncleanExits"
         static let chainPerOutput = "ChainPerOutput"
         static let chainOwner = "ChainOwner"
@@ -92,6 +93,10 @@ final class Settings {
     var debugCommands: Bool { defaults.bool(forKey: Key.debugCommands) }
     /// Test mode: run all the logic but never create a tap (no permission needed).
     var debugDryRun: Bool { defaults.bool(forKey: Key.debugDryRun) }
+
+    /// Load plugins inside the app instead of in macOS's helper process (compatibility escape
+    /// hatch; no menu item).
+    var loadPluginsInProcess: Bool { defaults.bool(forKey: Key.loadPluginsInProcess) }
 
     /// Consecutive launches that ended without a clean quit (crash / force quit).
     var uncleanExits: Int {

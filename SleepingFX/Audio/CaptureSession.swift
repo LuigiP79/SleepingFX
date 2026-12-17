@@ -159,6 +159,8 @@ final class CaptureSession: @unchecked Sendable {
             throw CoreAudioError(status: kAudioHardwareIllegalOperationError, operation: L("Initialize the audio engine"))
         }
         engine.bypass = chain.bypassAll
+        // 30 s without anything audible: longer than the gaps of any reasonable delay.
+        engine.idleAfterFrames = UInt64(config.sampleRate * 30)
         for slot in 0..<Int(SFX_PLUGIN_SLOTS) {
             engine.setBypass(slot < chain.slotBypass.count && chain.slotBypass[slot], forSlot: UInt(slot))
             if slot < chain.renderBlocks.count, let block = chain.renderBlocks[slot] {

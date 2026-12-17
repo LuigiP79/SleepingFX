@@ -106,7 +106,7 @@ struct MenuContent: View {
         presetsMenu
         Toggle("Bypass Entire Chain", isOn: $model.bypass)
             .disabled(!model.hasAnyPlugin)
-        if model.hasAnyPlugin {
+        if model.hasRunningPlugin {
             Text(model.latencyLine)
         }
         Button("Rescan and Reload Plugins") { model.rescanPlugins() }

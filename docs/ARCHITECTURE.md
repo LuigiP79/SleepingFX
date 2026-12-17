@@ -43,6 +43,19 @@ apps ──► chosen output (output stream) ──► [tap, mutedWhenTapped]
 
   It is saved when the plugin changes, when its window closes, every 30 s if it changed, and on
   quit.
+- **Helper process.** Plugins load with `.loadOutOfProcess`, in macOS's `AUHostingServiceXPC`.
+  One process holds all the slots and exits when the last plugin is released. If a plugin does
+  not load that way, it is loaded inside the app. To load them all inside the app:
+  `defaults write com.sleepingfx.SleepingFX LoadPluginsInProcess -bool YES`.
+- **Resting plugins** (`AppModel.restPlugins`). Some plugins start threads that use CPU from the
+  moment they load, process nothing useful and survive even the release of the plugin. Only
+  ending their process stops them. So, 15 s after there is no session, and if no plugin window
+  is open, the states are saved and the plugins released. `startSession` or opening a window
+  loads them again (about 1 s; meanwhile the sound plays unprocessed). At launch they are only
+  loaded if there is something to process.
+- **Silence.** If the input is digital silence and the output stays below -120 dBFS for 30 s,
+  the IOProc stops calling the chain (`idleAfterFrames`). The first non-zero sample resumes it in
+  that same cycle. A plugin that makes its own noise above that level is always rendered.
 - **Moving between slots** (`Audio/SFXIOEngine+Slots.swift`, `AppModel.moveSlot`). Swaps two
   slots' render blocks and bypass in the engine without stopping the audio, and with them each
   slot's state files and open windows.
@@ -110,6 +123,9 @@ checks. Log and self-test messages are in English and are not translated.
 - If setup fails, it is retried after 1, 2, 4, 8 and 16 s.
 - A *watchdog* detects whether the IOProc stops advancing or the layout changes, and rebuilds
   the session (at most 5 times every 2 min).
+- If the plugins' helper process dies, renders fail with `kAudioComponentErr_InstanceInvalidated`
+  and the audio passes through unprocessed. `recoverPluginHost` loads the chain again with its
+  last saved state (at most 3 times every 2 min).
 - The session is torn down on sleep and set up again on wake.
 - If the app quits badly twice in a row, the next launch does not load the plugins
   automatically, in case one of them was the cause.

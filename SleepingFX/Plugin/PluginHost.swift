@@ -62,6 +62,8 @@ final class LoadedPlugin {
     let ref: PluginRef
     let au: AUAudioUnit
     private(set) var preparedSampleRate: Double?
+    /// Prepared at least once: from then on its settings are worth keeping across `prepare`.
+    private var hasSettings = false
     /// Last state written to disk (to skip identical writes).
     var lastSavedState: Data?
 
@@ -82,35 +84,55 @@ final class LoadedPlugin {
     static func instantiate(_ ref: PluginRef) async throws -> LoadedPlugin {
         let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
                                              componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
-        guard AudioComponentFindNext(nil, [desc]) != nil else {
+        guard isInstalled(ref) else {
             throw PluginError(message: L("The plugin “%@” is not installed", ref.name))
         }
         // Let the menu show "Cargando…" before the (blocking) load.
         await Task.yield()
         let au: AUAudioUnit = try await withCheckedThrowingContinuation { continuation in
-            // Default options: AUv2 components load in-process (lowest latency, Cocoa UI);
-            // AUv3 extensions load however the extension prefers.
-            AUAudioUnit.instantiate(with: desc, options: []) { unit, error in
-                if let unit {
-                    continuation.resume(returning: unit)
-                } else {
-                    continuation.resume(throwing: error ?? PluginError(message: L("Could not open “%@”", ref.name)))
+            func open(_ options: AudioComponentInstantiationOptions) {
+                AUAudioUnit.instantiate(with: desc, options: options) { unit, error in
+                    if let unit {
+                        continuation.resume(returning: unit)
+                    } else if options.contains(.loadOutOfProcess) {
+                        Log.warn("“\(ref.name)” does not load in a separate process (\(error?.localizedDescription ?? "?")); loading it in-process")
+                        DispatchQueue.main.async { open([]) }
+                    } else {
+                        continuation.resume(throwing: error ?? PluginError(message: L("Could not open “%@”", ref.name)))
+                    }
                 }
             }
+            open(loadOptions)
         }
         return LoadedPlugin(ref: ref, au: au)
     }
 
-    /// Synchronous variant for the self-test.
-    static func instantiateSync(_ ref: PluginRef) throws -> LoadedPlugin {
-        let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
-                                             componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
-        return LoadedPlugin(ref: ref, au: try AUAudioUnit(componentDescription: desc, options: []))
+    /// Plugins run in macOS's own helper process (AUHostingService), shared by all the slots. It
+    /// exits when its last plugin is released, and that is the only way to stop the background
+    /// threads some plugins start when loaded and keep running even after being released.
+    /// `LoadPluginsInProcess` goes back to loading them inside SleepingFX.
+    static var loadOptions: AudioComponentInstantiationOptions {
+        Settings.shared.loadPluginsInProcess ? [] : .loadOutOfProcess
     }
 
-    /// (Re)allocates render resources for stereo in/out at `sampleRate`. Idempotent.
+    static func isInstalled(_ ref: PluginRef) -> Bool {
+        let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
+                                             componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+        return AudioComponentFindNext(nil, [desc]) != nil
+    }
+
+    /// Synchronous variant for the self-test.
+    static func instantiateSync(_ ref: PluginRef, options: AudioComponentInstantiationOptions = []) throws -> LoadedPlugin {
+        let desc = AudioComponentDescription(componentType: ref.type, componentSubType: ref.subtype,
+                                             componentManufacturer: ref.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+        return LoadedPlugin(ref: ref, au: try AUAudioUnit(componentDescription: desc, options: options))
+    }
+
+    /// (Re)allocates render resources for stereo in/out at `sampleRate`. Idempotent. Some
+    /// plugins (Soundtoys) go back to their defaults here, so the settings are put back after.
     func prepare(sampleRate: Double) throws {
         if preparedSampleRate == sampleRate, au.renderResourcesAllocated { return }
+        let settings = hasSettings ? au.fullState : nil
         unprepare()
         guard au.inputBusses.count > 0, au.outputBusses.count > 0 else {
             throw PluginError(message: L("“%@” is not an effect with an input and an output", ref.name))
@@ -135,6 +157,8 @@ final class LoadedPlugin {
             throw PluginError(message: L("“%@” could not prepare the audio (%@)", ref.name, error.localizedDescription))
         }
         preparedSampleRate = sampleRate
+        hasSettings = true
+        if let settings { au.fullState = settings }
     }
 
     func unprepare() {
@@ -162,6 +186,7 @@ final class LoadedPlugin {
         }
     }
 
+    /// Call it after `prepare` (see there).
     func restore(stateData data: Data) throws {
         let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         guard let dict = object as? [String: Any] else {

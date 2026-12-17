@@ -68,6 +68,10 @@ typedef struct {
 /// When YES the whole plugin chain is skipped (dry signal goes to the output).
 @property (atomic) BOOL bypass;
 
+/// Stops rendering the chain after this many frames with digital silence at the input and the
+/// output below -120 dBFS, until the input has signal again. 0 (the default) always renders.
+@property (atomic) UInt64 idleAfterFrames;
+
 /// Atomically installs (or removes, when nil) the AU render block that the IOProc calls for
 /// plugin slot `slot` (0 ..< SFX_PLUGIN_SLOTS). Slots run in series; empty or bypassed slots
 /// are skipped. The AU must already have render resources allocated for a stereo,

@@ -17,6 +17,7 @@ enum PluginSelfTest {
         appleGainTest()
         chainTest()
         slotMoveTest()
+        silenceTest()
         // Third-party plugins are tested only on request: --only=<part of the name>.
         guard let filter else {
             print("\n(to test third-party plugins: --selftest --plugins --only=<name>)")
@@ -189,6 +190,41 @@ enum PluginSelfTest {
         }
     }
 
+    static func silenceTest() {
+        print("\n[silence: the chain stops rendering, and wakes up (AUDelay)]")
+        do {
+            let ref = PluginRef(type: kAudioUnitType_Effect, subtype: kAudioUnitSubType_Delay,
+                                manufacturer: kAudioUnitManufacturer_Apple, name: "AUDelay")
+            let plugin = try LoadedPlugin.instantiateSync(ref)
+            plugin.au.parameterTree?.parameter(withAddress: AUParameterAddress(kDelayParam_DelayTime))?.value = 0.5
+            try plugin.prepare(sampleRate: 48000)
+            guard let engine = SelfTest.makeTestEngine() else { T.expect(false, "engine"); return }
+            _ = engine.setRenderBlock(plugin.renderBlock, maximumFrames: LoadedPlugin.maxFrames)
+            engine.idleAfterFrames = 48000   // 1 s, longer than the 0.5 s between echoes
+            let s = sine(0.1, 1000)
+            func pulls() -> UInt64 { engine.readStats().pullCalls }
+            pump(engine, cycles: 10, frames: 480) { ch, i in ch < 2 ? s(i) : 0 }
+            pump(engine, cycles: 40, frames: 480) { _, _ in 0 }
+            let echo = pump(engine, cycles: 5, frames: 480) { _, _ in 0 }   // 0.5 s after the sound
+            T.expect(peak(echo, channel: 0) > 0.001, "the echo still plays after the sound stops")
+            pump(engine, cycles: 6000, frames: 480) { _, _ in 0 }            // 60 s
+            let before = pulls()
+            pump(engine, cycles: 100, frames: 480) { _, _ in 0 }
+            T.expect(pulls() == before, "after the tail has died away the plugin is not called")
+            let woken = pump(engine, cycles: 1, frames: 480) { ch, i in ch < 2 ? s(i) : 0 }
+            T.expect(pulls() > before && peak(woken, channel: 0) > 0.01, "sound again: rendered from the first block")
+            engine.idleAfterFrames = 0
+            pump(engine, cycles: 6000, frames: 480) { _, _ in 0 }
+            let always = pulls()
+            pump(engine, cycles: 10, frames: 480) { _, _ in 0 }
+            T.expect(pulls() > always, "idleAfterFrames 0: always rendered")
+            _ = engine.setRenderBlock(nil, maximumFrames: 0)
+            plugin.unprepare()
+        } catch {
+            T.expect(false, "silence: \(error.localizedDescription)")
+        }
+    }
+
     // MARK: Third-party plugin
 
     static func thirdPartyTest(_ info: PluginInfo) {
@@ -196,7 +232,7 @@ enum PluginSelfTest {
         let started = Date()
         let plugin: LoadedPlugin
         do {
-            plugin = try LoadedPlugin.instantiateSync(info.ref)
+            plugin = try LoadedPlugin.instantiateSync(info.ref, options: LoadedPlugin.loadOptions)   // as the app does
         } catch {
             T.expect(false, "instantiate: \(error.localizedDescription)")
             return
@@ -256,12 +292,23 @@ enum PluginSelfTest {
         guard let data = plugin.stateData() else { T.expect(false, "fullState serializable"); return }
         T.expect(true, "fullState serialized to a binary plist (\(data.count) bytes)")
         do {
-            let copy = try LoadedPlugin.instantiateSync(plugin.ref)
-            let before = copy.au.parameterTree?.parameter(withAddress: parameter.address)?.value ?? .nan
+            let copy = try LoadedPlugin.instantiateSync(plugin.ref, options: LoadedPlugin.loadOptions)
+            // By name if the address is unknown: Soundtoys' addresses differ in every instance.
+            func value() -> AUValue {
+                let tree = copy.au.parameterTree
+                return (tree?.parameter(withAddress: parameter.address)
+                    ?? tree?.allParameters.first { $0.displayName == parameter.displayName })?.value ?? .nan
+            }
+            try copy.prepare(sampleRate: 48000)   // Soundtoys have no parameters until prepared
+            defer { copy.unprepare() }
+            let fresh = value()
             try copy.restore(stateData: data)
-            let after = copy.au.parameterTree?.parameter(withAddress: parameter.address)?.value ?? .nan
+            let after = value()
             T.expect(abs(after - readBack) <= max(abs(readBack) * 0.001, 0.001),
-                     "restore state in another instance: “\(parameter.displayName)” \(before) → \(after) (saved \(readBack))")
+                     "restore state in another instance: “\(parameter.displayName)” \(fresh) → \(after) (saved \(readBack))")
+            try copy.prepare(sampleRate: 44100)
+            T.expect(abs(value() - readBack) <= max(abs(readBack) * 0.001, 0.001),
+                     "settings survive a sample rate change (\(value()))")
         } catch {
             T.expect(false, "restore state: \(error.localizedDescription)")
         }
