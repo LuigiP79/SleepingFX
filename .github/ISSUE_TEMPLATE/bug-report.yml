@@ -24,7 +24,7 @@ body:
     attributes:
       label: SleepingFX version · Versión de SleepingFX
       description: Menu → About SleepingFX · Menú → Acerca de SleepingFX
-      placeholder: "1.1.0"
+      placeholder: "1.1.1"
   - type: input
     id: output
     attributes:

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 – 2026-12-17
 
 - Close to 0 % CPU when nothing is being processed. Plugins are unloaded 15 s after processing
   stops (settings saved) and come back when it starts again or their window is opened. Some
