@@ -7,6 +7,8 @@
   plugins keep threads busy just for being loaded.
 - Plugins run in macOS's helper process instead of inside SleepingFX. If one crashes, the sound
   keeps playing unprocessed and the chain is loaded again.
+- Removing or replacing a plugin also ends any thread it left running. The sound plays
+  unprocessed for about a second meanwhile.
 - Choosing a plugin in the menu opens its interface.
 - A plugin's interface is freed when its window is closed.
 - Fixed: while no app was playing anything, the audio session was rebuilt every 4 seconds, using

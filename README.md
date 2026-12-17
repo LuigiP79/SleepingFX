@@ -19,7 +19,8 @@ since Sonoma 14.2.
 ## Features
 
 - **A chain of three Audio Unit plugins** (`aufx` and `aumf`) in series, with bypass per plugin
-  and for the whole chain. You can change a plugin while audio is playing, without a dropout.
+  and for the whole chain. You can change a plugin while audio is playing: the
+  sound keeps going, unprocessed for about a second.
 - **Only on the outputs you choose.** For example, your audio interface or your monitors, but
   not the laptop speakers or your Bluetooth headphones.
 - **Each plugin's own interface** in its own window. Settings are saved and come back the next

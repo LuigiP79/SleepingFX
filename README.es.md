@@ -19,7 +19,8 @@ incluye desde Sonoma 14.2.
 ## Qué hace
 
 - **Cadena de 3 plugins** Audio Unit (`aufx` y `aumf`), en serie, con bypass por plugin y de
-  toda la cadena. Puedes cambiar un plugin mientras suena sin cortar el audio.
+  toda la cadena. Puedes cambiar un plugin mientras suena: el audio sigue,
+  sin efectos durante un segundo más o menos.
 - **Solo en las salidas que elijas.** Por ejemplo, tu interfaz de audio o tus monitores sí, y
   los altavoces del portátil o los auriculares Bluetooth no.
 - **La interfaz de cada plugin** en su propia ventana. Los ajustes se guardan y se recuperan al

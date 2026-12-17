@@ -672,14 +672,26 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             if let info {
                 guard info.ref != self.slots[slot].ref || !self.slots[slot].loaded else { return }
+                let previous = self.plugins[slot]?.ref
+                let windows = previous == nil ? [] : await self.emptyHost()
                 await self.loadPlugin(info.ref, slot: slot)
+                if let previous, self.plugins[slot] == nil {
+                    // It could not be loaded: back to the one there was, keeping the reason visible.
+                    let status = self.slots[slot].status
+                    await self.loadPlugin(previous, slot: slot)
+                    self.slots[slot].status = status
+                }
+                await self.wakePlugins()
+                for other in windows where other != slot { self.openPluginWindow(slot: other) }
                 // Just chosen by the user: show it. Not on launch, presets or output changes.
                 if self.plugins[slot]?.ref == info.ref { self.openPluginWindow(slot: slot) }
             } else {
+                let wasRunning = self.plugins[slot] != nil
                 await self.unloadPlugin(slot: slot)
                 self.slots[slot].ref = nil
                 self.slots[slot].status = nil
                 self.persistSelection()
+                if wasRunning { await self.renewHost() }
                 self.setSlotBypass(slot, false)   // a plugin chosen later starts active
                 Log.info("Slot \(slot + 1) empty")
             }
@@ -695,10 +707,12 @@ final class AppModel: ObservableObject {
         savePluginStates()
         enqueue { [weak self] in
             guard let self else { return }
+            let windows = await self.emptyHost()
             for slot in 0..<Self.slotCount {
                 guard let ref = self.slots[slot].ref else { continue }
                 await self.loadPlugin(ref, slot: slot)
             }
+            for slot in windows { self.openPluginWindow(slot: slot) }
         }
     }
 
@@ -799,6 +813,30 @@ final class AppModel: ObservableObject {
         for slot in 0..<Self.slotCount where slots[slot].loaded && plugins[slot] == nil {
             if let ref = slots[slot].ref { await loadPlugin(ref, slot: slot) }
         }
+    }
+
+    /// Unloads every plugin, so that their helper process exits: threads of a plugin that is gone
+    /// would otherwise keep running in it. The sound passes unprocessed until they are loaded
+    /// again (`wakePlugins`). Returns the slots whose window was open.
+    private func emptyHost() async -> [Int] {
+        guard !Settings.shared.loadPluginsInProcess, plugins.contains(where: { $0 != nil }) else { return [] }
+        let windows = (0..<Self.slotCount).filter { pluginWindows[$0]?.isInUse ?? false }
+        for slot in 0..<Self.slotCount {
+            guard let plugin = plugins[slot] else { continue }
+            let releasable = session?.engine?.setRenderBlock(nil, forSlot: UInt(slot), maximumFrames: 0) ?? true
+            plugins[slot] = nil
+            retire(plugin, slot: slot, releasable: releasable)
+        }
+        // It exits in about 0.1 s; loading sooner could reuse it.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        return windows
+    }
+
+    /// Moves the loaded plugins to a new helper process.
+    private func renewHost() async {
+        let windows = await emptyHost()
+        await wakePlugins()
+        for slot in windows { openPluginWindow(slot: slot) }
     }
 
     /// The plugins' helper process died (a plugin crashed): the sound passes unprocessed and
@@ -930,6 +968,7 @@ final class AppModel: ObservableObject {
     /// Puts `snapshot` in the chain. A slot that already has the same plugin only gets its
     /// state; the others load their plugin with the snapshot's state.
     private func applyChain(_ snapshot: ChainSnapshot) async {
+        let before = plugins.compactMap { $0?.ref }
         for slot in 0..<Self.slotCount {
             let target = slot < snapshot.slots.count ? snapshot.slots[slot] : ChainSnapshot.Slot()
             if let ref = target.plugin {
@@ -961,6 +1000,8 @@ final class AppModel: ObservableObject {
             setSlotBypass(slot, target.bypassed)
         }
         persistSelection()
+        let after = plugins.compactMap { $0?.ref }
+        if before.contains(where: { !after.contains($0) }) { await renewHost() }
     }
 
     /// With a chain per output: keeps the chain of the output we leave and loads the one of

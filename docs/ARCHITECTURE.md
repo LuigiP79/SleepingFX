@@ -32,7 +32,7 @@ apps ──► chosen output (output stream) ──► [tap, mutedWhenTapped]
 - **Chain.** Three slots in series, each with its own atomic pointer and bypass. Each plugin
   reads the previous one's result and writes to another buffer (alternating between two). Empty
   or bypassed slots are skipped and NaN/Inf are cleaned after every plugin, so a faulty one does
-  not spoil the next. Changing one slot's plugin does not interrupt the others.
+  not spoil the next.
 - **Plugins** (`Plugin/PluginHost.swift`). `AUAudioUnit.instantiate` on the main thread (JUCE
   plugins need it), with a non-interleaved Float32 stereo format. The interface comes from
   `requestViewController`, with one window per slot. The state (`fullState`) is saved in
@@ -53,6 +53,9 @@ apps ──► chosen output (output stream) ──► [tap, mutedWhenTapped]
   is open, the states are saved and the plugins released. `startSession` or opening a window
   loads them again (about 1 s; meanwhile the sound plays unprocessed). At launch they are only
   loaded if there is something to process.
+- **Renewing the process** (`AppModel.emptyHost`, `renewHost`). For the same reason, replacing or
+  removing a plugin, or loading a preset without it, unloads the whole chain and loads it again
+  in a new process. The sound passes unprocessed for about a second.
 - **Silence.** If the input is digital silence and the output stays below -120 dBFS for 30 s,
   the IOProc stops calling the chain (`idleAfterFrames`). The first non-zero sample resumes it in
   that same cycle. A plugin that makes its own noise above that level is always rendered.
